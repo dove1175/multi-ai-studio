@@ -117,6 +117,7 @@ class GroqProvider:
             result = GenerationResult(
                 content=content.strip(), provider_id="groq", model_name=model_name,
                 finish_reason=finish_reason, output_token_limit=self._max_completion_tokens,
+                prompt_tokens=usage.get("prompt_tokens"),
                 completion_tokens=usage.get("completion_tokens"),
                 reasoning_tokens=details.get("reasoning_tokens"),
             )

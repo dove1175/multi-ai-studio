@@ -24,6 +24,7 @@ def _validate_completion_info(
     output_token_limit: int | None,
     completion_tokens: int | None,
     reasoning_tokens: int | None,
+    prompt_tokens: int | None = None,
 ) -> None:
     if finish_reason is not None:
         _require_text(finish_reason, "finish_reason")
@@ -31,7 +32,7 @@ def _validate_completion_info(
         type(output_token_limit) is not int or output_token_limit <= 0
     ):
         raise ValueError("output_token_limit must be a positive integer.")
-    for value in (completion_tokens, reasoning_tokens):
+    for value in (completion_tokens, reasoning_tokens, prompt_tokens):
         if value is not None and (type(value) is not int or value < 0):
             raise ValueError("Token usage counts must be non-negative integers.")
 
@@ -75,6 +76,7 @@ class Message:
     output_token_limit: int | None = None
     completion_tokens: int | None = None
     reasoning_tokens: int | None = None
+    prompt_tokens: int | None = None
 
     @property
     def is_truncated(self) -> bool:
@@ -82,7 +84,8 @@ class Message:
 
     def __post_init__(self) -> None:
         _validate_completion_info(
-            self.finish_reason, self.output_token_limit, self.completion_tokens, self.reasoning_tokens
+            self.finish_reason, self.output_token_limit, self.completion_tokens,
+            self.reasoning_tokens, self.prompt_tokens,
         )
         if not isinstance(self.role, Role):
             raise ValueError("role must be a Role value.")
@@ -130,6 +133,7 @@ class GenerationResult:
     output_token_limit: int | None = None
     completion_tokens: int | None = None
     reasoning_tokens: int | None = None
+    prompt_tokens: int | None = None
 
     @property
     def is_truncated(self) -> bool:
@@ -137,7 +141,8 @@ class GenerationResult:
 
     def __post_init__(self) -> None:
         _validate_completion_info(
-            self.finish_reason, self.output_token_limit, self.completion_tokens, self.reasoning_tokens
+            self.finish_reason, self.output_token_limit, self.completion_tokens,
+            self.reasoning_tokens, self.prompt_tokens,
         )
         _require_text(self.content, "content")
         _require_text(self.provider_id, "provider_id")

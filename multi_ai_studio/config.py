@@ -3,7 +3,7 @@
 import math
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 from pathlib import Path
 
 from dotenv import dotenv_values
@@ -25,8 +25,12 @@ class Settings:
     groq_timeout_seconds: float = 30.0
     gemini_max_output_tokens: int = 2048
     groq_max_completion_tokens: int = 2048
+    storage_id: str = "memory"
+    require_provider_keys: InitVar[bool] = True
 
-    def __post_init__(self) -> None:
+    def __post_init__(self, require_provider_keys: bool) -> None:
+        if self.storage_id not in ("memory", "postgres"):
+            raise ValueError("STUDIO_STORAGE must be memory or postgres.")
         if not isinstance(self.provider_id, str) or not self.provider_id.strip():
             raise ValueError("STUDIO_PROVIDER must not be empty.")
         if type(self.max_history_messages) is not int or self.max_history_messages <= 0:
@@ -57,7 +61,7 @@ class Settings:
                 raise ValueError(
                     f"{prefix.upper()}_TIMEOUT_SECONDS must be a finite positive number."
                 )
-            if prefix in self.required_provider_ids and not key.strip():
+            if require_provider_keys and prefix in self.required_provider_ids and not key.strip():
                 raise ValueError(f"{prefix.upper()} 사용에는 {prefix.upper()}_API_KEY 설정이 필요합니다.")
 
     @property
@@ -79,6 +83,7 @@ class Settings:
         environ: Mapping[str, str] | None = None,
         *,
         env_file: str | Path | None = None,
+        require_provider_keys: bool = True,
     ) -> "Settings":
         # Explicit mappings stay isolated unless a test/caller supplies env_file.
         # Normal startup reads only this project's .env, never a parent directory.
@@ -127,4 +132,6 @@ class Settings:
             groq_timeout_seconds=timeouts["GROQ"],
             gemini_max_output_tokens=limits["GEMINI_MAX_OUTPUT_TOKENS"],
             groq_max_completion_tokens=limits["GROQ_MAX_COMPLETION_TOKENS"],
+            storage_id=values.get("STUDIO_STORAGE", "memory"),
+            require_provider_keys=require_provider_keys,
         )

@@ -25,6 +25,14 @@ class ConversationConflictError(StudioError):
     """Another turn changed a conversation before this turn could be saved."""
 
 
+class StorageConnectionError(StudioError):
+    """The selected database could not be reached or authenticated."""
+
+
+class StorageTransactionError(StudioError):
+    """A database transaction or stored representation could not be completed."""
+
+
 class ProviderResponseError(StudioError):
     """A provider failed or returned an invalid response."""
 

@@ -1,0 +1,177 @@
+"""PostgreSQL persistence with atomic turns and version-checked concurrency."""
+
+from contextlib import contextmanager
+from importlib.resources import files
+
+import psycopg
+from psycopg import sql
+from psycopg.rows import dict_row
+
+from multi_ai_studio.database.config import PostgresSettings
+from multi_ai_studio.domain.exceptions import (
+    ConversationConflictError,
+    ConversationNotFoundError,
+    StorageConnectionError,
+    StorageTransactionError,
+)
+from multi_ai_studio.domain.models import Conversation, Message, Role
+
+
+class PostgresConversationRepository:
+    def __init__(self, settings: PostgresSettings) -> None:
+        self._settings = settings
+        self._schema = sql.Identifier(settings.schema_name)
+
+    @contextmanager
+    def _transaction(self):
+        try:
+            connection = psycopg.connect(
+                host=self._settings.host, port=self._settings.port,
+                dbname=self._settings.database, user=self._settings.user,
+                password=self._settings.password,
+                connect_timeout=self._settings.connect_timeout,
+                options="-c timezone=UTC -c statement_timeout=10000 -c lock_timeout=5000",
+                row_factory=dict_row,
+            )
+        except psycopg.Error:
+            raise StorageConnectionError(
+                "PostgreSQL에 연결하지 못했습니다. DB 상태와 .env.db 접속 설정을 확인하세요."
+            ) from None
+        try:
+            # Commits on success, rolls back on an exception, always closes.
+            with connection:
+                yield connection
+        except psycopg.Error:
+            raise StorageTransactionError(
+                "DB 트랜잭션 처리에 실패했습니다. 저장 상태를 확인한 뒤 직접 다시 시도하세요."
+            ) from None
+
+    def initialize_schema(self) -> None:
+        script = files("multi_ai_studio.repositories").joinpath("sql/001_init.sql").read_text(
+            encoding="utf-8"
+        )
+        with self._transaction() as connection:
+            # Serialize additive initialization only; AI requests never hold this lock.
+            connection.execute("SELECT pg_advisory_xact_lock(732482001)")
+            connection.execute(sql.SQL(script).format(schema=self._schema), prepare=False)
+            version = connection.execute(
+                sql.SQL("SELECT max(version) AS version FROM {}.schema_migrations").format(
+                    self._schema
+                )
+            ).fetchone()["version"]
+            if version != 1:
+                raise StorageTransactionError("지원하지 않는 DB 스키마 버전입니다.")
+
+    def create(self) -> Conversation:
+        conversation = Conversation()
+        with self._transaction() as connection:
+            connection.execute(
+                sql.SQL(
+                    "INSERT INTO {}.conversations (conversation_id, version, created_at) "
+                    "VALUES (%s, %s, %s)"
+                ).format(self._schema),
+                (conversation.conversation_id, conversation.version, conversation.created_at),
+            )
+        return conversation
+
+    def get(self, conversation_id: str) -> Conversation:
+        with self._transaction() as connection:
+            # A shared parent-row lock keeps header/version and message reads consistent.
+            header = connection.execute(
+                sql.SQL(
+                    "SELECT conversation_id, version, created_at FROM {}.conversations "
+                    "WHERE conversation_id = %s FOR SHARE"
+                ).format(self._schema), (conversation_id,),
+            ).fetchone()
+            if header is None:
+                raise ConversationNotFoundError("Conversation does not exist.")
+            return self._snapshot(connection, header)
+
+    def append_messages(
+        self, conversation_id: str, messages: tuple[Message, ...], *, expected_version: int,
+    ) -> Conversation:
+        messages = tuple(messages)
+        if not messages:
+            raise ValueError("messages must not be empty.")
+        if type(expected_version) is not int or expected_version < 0:
+            raise ValueError("expected_version must be a non-negative integer.")
+        if len({message.message_id for message in messages}) != len(messages):
+            raise ValueError("Message IDs must be unique within a conversation.")
+        with self._transaction() as connection:
+            header = connection.execute(
+                sql.SQL(
+                    "SELECT conversation_id, version, created_at FROM {}.conversations "
+                    "WHERE conversation_id = %s FOR UPDATE"
+                ).format(self._schema), (conversation_id,),
+            ).fetchone()
+            if header is None:
+                raise ConversationNotFoundError("Conversation does not exist.")
+            if header["version"] != expected_version:
+                raise ConversationConflictError("Conversation changed; reload before retrying.")
+            current = self._snapshot(connection, header)
+            if {message.message_id for message in messages} & {
+                message.message_id for message in current.messages
+            }:
+                raise ValueError("Message IDs must be unique within a conversation.")
+            ordinal = connection.execute(
+                sql.SQL(
+                    "SELECT COALESCE(max(ordinal), 0) AS ordinal FROM {}.messages "
+                    "WHERE conversation_id = %s"
+                ).format(self._schema), (conversation_id,),
+            ).fetchone()["ordinal"]
+            statement = sql.SQL(
+                "INSERT INTO {}.messages "
+                "(conversation_id, message_id, ordinal, turn_version, role, content, "
+                "agent_id, provider_id, model_name, finish_reason, output_token_limit, "
+                "prompt_tokens, completion_tokens, reasoning_tokens, created_at) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+            ).format(self._schema)
+            rows = [
+                (conversation_id, message.message_id, ordinal + index, expected_version + 1,
+                 message.role.value, message.content, message.agent_id, message.provider_id,
+                 message.model_name, message.finish_reason, message.output_token_limit,
+                 message.prompt_tokens, message.completion_tokens, message.reasoning_tokens,
+                 message.created_at)
+                for index, message in enumerate(messages, start=1)
+            ]
+            with connection.cursor() as cursor:
+                cursor.executemany(statement, rows)
+            updated = connection.execute(
+                sql.SQL(
+                    "UPDATE {}.conversations SET version = version + 1 "
+                    "WHERE conversation_id = %s AND version = %s "
+                    "RETURNING conversation_id, version, created_at"
+                ).format(self._schema), (conversation_id, expected_version),
+            ).fetchone()
+            if updated is None:
+                raise ConversationConflictError("Conversation changed; reload before retrying.")
+            saved = self._snapshot(connection, updated)
+        return saved
+
+    def _snapshot(self, connection, header) -> Conversation:
+        rows = connection.execute(
+            sql.SQL(
+                "SELECT message_id, role, content, agent_id, provider_id, model_name, "
+                "finish_reason, output_token_limit, prompt_tokens, completion_tokens, "
+                "reasoning_tokens, created_at FROM {}.messages "
+                "WHERE conversation_id = %s ORDER BY ordinal"
+            ).format(self._schema), (header["conversation_id"],),
+        ).fetchall()
+        try:
+            messages = tuple(
+                Message(
+                    message_id=row["message_id"], role=Role(row["role"]), content=row["content"],
+                    agent_id=row["agent_id"], provider_id=row["provider_id"],
+                    model_name=row["model_name"], finish_reason=row["finish_reason"],
+                    output_token_limit=row["output_token_limit"], prompt_tokens=row["prompt_tokens"],
+                    completion_tokens=row["completion_tokens"], reasoning_tokens=row["reasoning_tokens"],
+                    created_at=row["created_at"],
+                )
+                for row in rows
+            )
+            return Conversation(
+                conversation_id=header["conversation_id"], version=header["version"],
+                created_at=header["created_at"], messages=messages,
+            )
+        except (KeyError, TypeError, ValueError):
+            raise StorageTransactionError("저장된 대화 기록 형식을 읽을 수 없습니다.") from None

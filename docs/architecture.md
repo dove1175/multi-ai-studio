@@ -2,7 +2,7 @@
 
 ## 설계 목표
 
-핵심 서비스가 특정 웹 프레임워크, AI API, 데이터베이스에 의존하지 않도록 구성합니다. Mock, Gemini, Groq Provider와 메모리 저장소를 제공하며, 이후 연결할 기술은 인터페이스를 통해 교체합니다.
+핵심 서비스가 특정 웹 프레임워크, AI API, 데이터베이스에 의존하지 않도록 구성합니다. Mock, Gemini, Groq Provider와 메모리·PostgreSQL 저장소를 제공하며, 이후 연결할 기술은 인터페이스를 통해 교체합니다.
 
 ```text
 CLI
@@ -10,7 +10,7 @@ CLI
      └─ ConversationService
          ├─ AIProvider 인터페이스 ← MockProvider / GeminiProvider / GroqProvider
          │                        ↑ ProviderRegistry의 무료 정책
-         └─ ConversationRepository 인터페이스 ← InMemoryConversationRepository
+         └─ ConversationRepository 인터페이스 ← InMemoryConversationRepository / PostgresConversationRepository
 
 domain/models: 위 구성에서 공유하는 데이터 모델
 ```
@@ -94,7 +94,7 @@ CLI는 종료 사유와 요청 한도를 항상 표시하고, API가 준 사용�
 
 메모리 저장소는 `RLock`으로 자신의 상태 변경을 보호하고, `append_messages`에 전달한 예상 버전이 현재 버전과 일치할 때만 메시지 묶음을 저장합니다. 생성 중 다른 요청이 같은 대화를 먼저 변경했다면 오래된 결과를 덮어쓰지 않고 충돌로 처리합니다. 자동 재시도는 실제 AI 요청을 중복 실행할 수 있으므로 이후 별도로 정책을 정해야 합니다.
 
-잠금은 한 프로세스의 메모리 상태만 보호합니다. 여러 서버 인스턴스에서 같은 대화를 다루려면 공유 데이터베이스와 데이터베이스 수준의 버전 검사가 필요합니다. 현재 메모리 데이터는 프로세스 종료 시 사라집니다.
+메모리 잠금은 한 프로세스의 상태만 보호합니다. PostgreSQL 모드는 공유 DB의 대화 행 잠금과 버전 검사를 사용하며 프로그램 재실행 후에도 기록을 복원합니다. 두 모드 모두 생성 실패 시 이번 턴을 저장하지 않으며 자동 AI 재호출은 하지 않습니다.
 
 ## FastAPI 확장
 
@@ -102,15 +102,17 @@ FastAPI 라우터는 입력 검증, 인증 문맥 전달, 서비스 호출, 응�
 
 현재 인터페이스는 동기 방식입니다. 실제 네트워크·데이터베이스 호출을 추가할 때에는 비동기 Provider와 저장소 인터페이스로 함께 전환하거나, 동기 호출을 적절한 스레드풀에서 실행해야 합니다. 기존 동기 작업을 `async` 라우터에서 바로 호출하면 이벤트 루프를 막을 수 있습니다.
 
-## PostgreSQL 실행 환경과 다음 연동 단계
+## PostgreSQL 실행 환경과 영구 저장
 
 현재 `compose.yaml`은 공식 `postgres:16` 이미지로 PostgreSQL 서버만 실행합니다. 호스트 포트는 `127.0.0.1:${POSTGRES_PORT:-5432}`에 바인딩하고 `postgres_data` Named Volume을 `/var/lib/postgresql/data`에 연결합니다. 프로젝트 이름을 고정해 실제 볼륨 이름은 `multi-ai-studio_postgres_data`로 유지합니다. Healthcheck는 컨테이너 환경 변수로 `pg_isready`를 실행합니다.
 
-DB 전용 `.env.db`는 Compose 변수 치환에 사용하며 Git과 Docker 빌드 문맥에서 제외됩니다. 컨테이너 환경에는 DB·사용자·비밀번호만 명시적으로 전달하고 AI API 키나 AI용 `.env`는 주입하지 않습니다. 기존 `.env`와 AI 설정·Provider·메모리 저장소 코드는 변경하지 않습니다.
+DB 전용 `.env.db`는 Compose 변수 치환에 사용하며 Git과 Docker 빌드 문맥에서 제외됩니다. 컨테이너 환경에는 DB·사용자·비밀번호만 명시적으로 전달하고 AI API 키나 AI용 `.env`는 주입하지 않습니다. 기존 `.env`와 `.env.db`는 읽기만 하며 수정하지 않습니다. DB 접속은 운영체제 `POSTGRES_*` 값이 `.env.db`보다 우선하고, 비밀번호는 설정 객체의 repr과 오류 메시지에서 제외합니다.
 
-이번 단계에는 DB 드라이버, 애플리케이션 테이블과 마이그레이션, 대화 기록 연동을 추가하지 않습니다. 다음 단계에서 `ConversationRepository`를 구현하는 PostgreSQL 어댑터와 스키마 마이그레이션을 추가합니다. 대화와 메시지를 별도 테이블로 두고 대화 식별자, 메시지 순서, 역할, 에이전트 식별자와 UTC 시각을 저장할 수 있습니다.
+`STUDIO_STORAGE`에 따라 기존 메모리 또는 PostgreSQL 어댑터를 선택합니다. `psycopg[binary]`를 사용하며 연결은 작업 단위로 생성하고 닫습니다. `--conversation-id`는 저장된 대화를 복원한 뒤 기존 서비스에 전달하므로 에이전트별 Provider를 바꿔도 과거 문맥을 사용할 수 있습니다. `--show-history`와 `--init-db`는 AI Provider를 생성하지 않습니다.
 
-예상 버전 검사, 버전 증가와 이번 턴의 메시지 삽입은 하나의 데이터베이스 트랜잭션으로 처리해야 합니다. 단순한 조회 후 삽입만으로는 서버 인스턴스 사이의 충돌을 막을 수 없습니다. 기록의 읽기 순서, 페이지 처리와 보존 기간도 실제 데이터 규모에 맞게 설계합니다.
+`repositories/sql/001_init.sql`은 `schema_migrations`, `conversations`, `messages`를 생성합니다. 기본 네임스페이스는 `studio`이며 순서·턴 버전·질문/답변 역할·Provider·모델·종료 사유·토큰 수·UTC 생성 시각을 저장합니다. SQL은 값 바인딩과 Identifier 인용을 사용합니다. 초기화는 짧은 advisory 트랜잭션 잠금으로 직렬화하고 CREATE IF NOT EXISTS와 버전 행 삽입만 수행합니다. 기존 테이블·행·볼륨을 삭제하지 않습니다.
+
+조회는 대화 행의 FOR SHARE 잠금 아래 버전과 정렬된 메시지를 읽어 일관된 스냅샷을 만듭니다. 저장은 FOR UPDATE 잠금 아래 예상 버전을 확인하고 이번 턴의 메시지를 모두 삽입한 뒤 버전을 증가시켜 한 번에 커밋합니다. 생성 중에는 DB 잠금을 보유하지 않습니다. 충돌은 ConversationConflictError, 연결 오류는 StorageConnectionError, SQL·트랜잭션 오류는 StorageTransactionError로 변환하며 원본 접속 문자열·SQL 오류를 출력하지 않습니다. 예외 시 롤백하고 자동 재시도는 하지 않습니다. 연결 유실로 커밋 상태가 불명확하면 기록을 다시 확인해야 합니다. 전체 기록 조회의 페이지 처리와 보존 기간은 후속 과제입니다.
 
 ## Docker와 Kubernetes 확장
 
@@ -127,4 +129,4 @@ DB 전용 `.env.db`는 Compose 변수 치환에 사용하며 Git과 Docker 빌�
 
 ## 테스트 경계
 
-테스트는 표준 라이브러리 `unittest`를 사용하며 Provider와 저장소를 주입해 외부 I/O 없이 실행합니다. 무료 정책과 오류, 순차 실행 시 문맥 전달, 대화별 격리, 불변 조회 결과, 버전 충돌과 실패 시 원자 저장을 검증합니다. Gemini·Groq는 `httpx.MockTransport`와 소켓 차단으로 요청 형식과 오류를 검증하고, 설정 테스트는 임시 `.env`로 실제 비밀값과 격리합니다. 협업 테스트는 두 실제 어댑터에 모의 HTTP 전송을 주입해 실행 순서·전체 문맥·후속 턴·출처 표시·대화 격리·실패 시 저장 취소·전환 및 재시도 금지를 확인합니다. 출력 한도 테스트는 부분/빈 응답, 종료 사유와 사용량 보존, CLI 표시와 호출 횟수까지 확인합니다. 실제 Gemini·Groq 호출은 사용자가 직접 수행합니다. PostgreSQL 어댑터를 추가하면 별도의 계약 테스트와 통합 테스트를 작성합니다.
+테스트는 표준 라이브러리 `unittest`를 사용하며 Provider와 저장소를 주입해 외부 I/O 없이 실행합니다. 무료 정책과 오류, 순차 실행 시 문맥 전달, 대화별 격리, 불변 조회 결과, 버전 충돌과 실패 시 원자 저장을 검증합니다. Gemini·Groq는 `httpx.MockTransport`와 소켓 차단으로 요청 형식과 오류를 검증하고, 설정 테스트는 임시 `.env`로 실제 비밀값과 격리합니다. 협업 테스트는 두 실제 어댑터에 모의 HTTP 전송을 주입해 실행 순서·전체 문맥·후속 턴·출처 표시·대화 격리·실패 시 저장 취소·전환 및 재시도 금지를 확인합니다. 출력 한도 테스트는 부분/빈 응답, 종료 사유와 사용량 보존, CLI 표시와 호출 횟수까지 확인합니다. 실제 Gemini·Groq 호출은 사용자가 직접 수행합니다. PostgreSQL 통합 테스트는 opt-in으로 실행하며 독점 생성한 UUID 테스트 스키마만 정리합니다. 기존 데이터를 보존하면서 모든 필드 복원·동시 쓰기·실제 트랜잭션 롤백·별도 CLI 프로세스 재실행·다른 Provider 문맥 전달을 확인합니다.

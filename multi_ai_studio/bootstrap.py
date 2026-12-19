@@ -1,6 +1,8 @@
 """Composition root; future HTTP adapters can reuse these factories."""
 
 from multi_ai_studio.config import Settings
+from multi_ai_studio.database.config import PostgresSettings
+from multi_ai_studio.domain.ports import ConversationRepository
 from multi_ai_studio.domain.exceptions import ProviderNotFoundError
 from multi_ai_studio.domain.models import AgentConfig
 from multi_ai_studio.providers.gemini import GeminiProvider
@@ -8,6 +10,7 @@ from multi_ai_studio.providers.groq import GroqProvider
 from multi_ai_studio.providers.mock import MockProvider
 from multi_ai_studio.providers.registry import ProviderRegistry
 from multi_ai_studio.repositories.memory import InMemoryConversationRepository
+from multi_ai_studio.repositories.postgres import PostgresConversationRepository
 from multi_ai_studio.services.conversation import ConversationService
 
 
@@ -26,7 +29,17 @@ def build_agents(settings: Settings) -> tuple[AgentConfig, ...]:
     )
 
 
-def build_service(settings: Settings | None = None) -> ConversationService:
+def build_repository(settings: Settings) -> ConversationRepository:
+    if settings.storage_id == "memory":
+        return InMemoryConversationRepository()
+    repository = PostgresConversationRepository(PostgresSettings.from_env())
+    repository.initialize_schema()
+    return repository
+
+
+def build_service(
+    settings: Settings | None = None, *, repository: ConversationRepository | None = None,
+) -> ConversationService:
     settings = settings if settings is not None else Settings.from_env()
     registry = ProviderRegistry()
     registry.register(MockProvider())
@@ -57,7 +70,7 @@ def build_service(settings: Settings | None = None) -> ConversationService:
             )
         registry.get(provider_id)
     return ConversationService(
-        repository=InMemoryConversationRepository(),
+        repository=repository if repository is not None else build_repository(settings),
         registry=registry,
         max_history_messages=settings.max_history_messages,
     )

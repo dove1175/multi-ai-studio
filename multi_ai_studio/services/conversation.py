@@ -80,6 +80,7 @@ class ConversationService:
                         output_token_limit=response.output_token_limit,
                         completion_tokens=response.completion_tokens,
                         reasoning_tokens=response.reasoning_tokens,
+                        prompt_tokens=response.prompt_tokens,
                     )
                 )
             except ProviderResponseError:

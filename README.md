@@ -1,16 +1,16 @@
 # multi-ai-studio
 
-클라우드 엔지니어 취업 포트폴리오를 위한 멀티 AI 에이전트 플랫폼의 초기 구현입니다. 기본값은 외부 통신이나 API 키가 필요 없는 Mock AI이며, 설정을 바꾸면 Gemini와 Groq API를 에이전트별로 선택해 서로 다른 모델을 순서대로 실행할 수 있습니다. Provider와 대화 저장소를 인터페이스로 분리해 이후 FastAPI와 PostgreSQL을 연결할 수 있도록 구성했습니다.
+클라우드 엔지니어 취업 포트폴리오를 위한 멀티 AI 에이전트 플랫폼의 초기 구현입니다. 기본값은 외부 통신이나 API 키가 필요 없는 Mock AI이며, 설정을 바꾸면 Gemini와 Groq API를 에이전트별로 선택해 서로 다른 모델을 순서대로 실행할 수 있습니다. Provider와 대화 저장소를 인터페이스로 분리하고 PostgreSQL 영구 저장을 구현해 이후 FastAPI를 연결할 수 있도록 구성했습니다.
 
 ## 현재 범위
 
 - Python 3.12와 Conda 환경을 사용합니다.
 - 기본 에이전트는 `planner`와 `reviewer`이며, 뒤에서 실행되는 에이전트는 앞선 응답을 문맥으로 받습니다.
-- 대화 기록을 메모리에 보관하고 같은 대화의 다음 턴에 전달합니다.
+- `STUDIO_STORAGE=memory|postgres`로 저장소를 선택하고, 저장된 대화 ID로 이어가거나 기록만 조회할 수 있습니다.
 - Mock, Gemini, Groq Provider를 제공합니다. 무료 등급 지원을 확인한 `gemini-3.1-flash-lite`와 `openai/gpt-oss-120b`만 허용합니다.
 - Planner와 Reviewer의 Provider를 각각 지정할 수 있으며, 응답마다 실제 Provider와 모델 정보를 출력·저장합니다.
 - HTTP 호출에는 `httpx`, 설정 파일 읽기에는 `python-dotenv`를 사용하며 테스트 도구는 기존 `unittest`를 유지합니다.
-- PostgreSQL 16의 로컬 Docker Compose 실행 환경을 제공합니다. AI 대화의 DB 연동은 다음 단계이며 현재 메모리 저장소를 유지합니다.
+- PostgreSQL 16의 로컬 Docker Compose 환경과 대화 기록 영구 저장을 제공합니다. 기존 메모리 저장소도 기본값으로 유지합니다.
 - UI, AWS 배포, 유료 API, OpenClaw 및 AI 애플리케이션의 컨테이너 배포는 구현하지 않았습니다.
 
 ## 실행 환경 준비
@@ -31,7 +31,7 @@ python --version
 python -m pip install -r requirements.txt
 ```
 
-Python 버전은 `3.12.x`여야 합니다. `requirements.txt`와 `pyproject.toml`에는 같은 런타임 의존성(`httpx`, `python-dotenv`)을 선언합니다. Groq도 기존 `httpx`로 공식 REST API를 호출하므로 별도 SDK나 자동 재시도 라이브러리는 추가하지 않습니다. Conda 환경에는 Python과 `pip`, 패키지 빌드용 `setuptools`를 명시합니다. `conda`를 찾을 수 없다는 오류가 나오면 Miniconda Prompt에서 프로젝트 폴더로 이동한 후 실행합니다.
+Python 버전은 `3.12.x`여야 합니다. `requirements.txt`와 `pyproject.toml`에는 같은 런타임 의존성(`httpx`, `python-dotenv`, `psycopg[binary]`)을 선언합니다. Groq도 기존 `httpx`로 공식 REST API를 호출하므로 별도 SDK나 자동 재시도 라이브러리는 추가하지 않습니다. Conda 환경에는 Python과 `pip`, 패키지 빌드용 `setuptools`를 명시합니다. `conda`를 찾을 수 없다는 오류가 나오면 Miniconda Prompt에서 프로젝트 폴더로 이동한 후 실행합니다.
 
 설정 파일이 바뀌어 기존 환경을 갱신해야 할 때만 다음 명령을 사용합니다.
 
@@ -43,7 +43,7 @@ conda env update -f environment.yml
 
 ## 로컬 PostgreSQL 16 실행 환경
 
-이번 단계는 데이터베이스 서버 실행 환경만 구성합니다. AI 대화 기록은 계속 메모리 저장소를 사용하며, DB 드라이버·테이블·마이그레이션·대화 저장 연동은 다음 단계에서 추가합니다. AWS나 외부 유료 서비스는 사용하지 않습니다.
+Docker Compose로 실행하는 기존 PostgreSQL에 대화 기록 저장을 연동했습니다. 저장소는 설정으로 선택하며, 메모리 모드를 기본값으로 유지합니다. AWS나 외부 유료 서비스는 사용하지 않습니다.
 
 `compose.yaml`은 [PostgreSQL 16 공식 이미지](https://hub.docker.com/_/postgres)를 사용합니다. 호스트 포트는 `127.0.0.1`에만 바인딩하고, 데이터는 `multi-ai-studio_postgres_data` Named Volume의 `/var/lib/postgresql/data`에 보관합니다. `pg_isready` Healthcheck가 준비 상태를 확인합니다.
 
@@ -130,6 +130,65 @@ docker compose --env-file .env.db down
 
 `down` 뒤에도 `up`으로 기존 데이터를 다시 사용할 수 있습니다. `down -v` 또는 볼륨 삭제는 데이터를 제거하므로 일반 중지 명령에 사용하지 않습니다. DB 비밀번호·사용자·DB 이름은 최초 빈 볼륨 초기화 때 적용되며, 이미 초기화된 볼륨에서는 환경 변수 수정만으로 기존 계정이나 데이터가 바뀌지 않습니다. 포트 충돌 시에는 `POSTGRES_PORT`를 다른 로컬 포트로 설정할 수 있으며 바인딩 주소는 127.0.0.1로 유지됩니다.
 
+## 대화 기록 저장과 재실행 후 이어가기
+
+`STUDIO_STORAGE=memory`가 기본값이며 기존 메모리 저장소를 유지합니다. `postgres`를 선택하면 기존 `.env.db` 접속 정보를 사용해 대화를 PostgreSQL에 저장합니다. 파일을 복사하거나 덮어쓰지 않습니다.
+
+- 앱 설정 우선순위: 운영체제 환경 변수 → 프로젝트 `.env` → 기본값
+- DB 접속 설정 우선순위: 운영체제의 `POSTGRES_*` → 프로젝트 `.env.db` → 기본값
+- 기본 DB 스키마는 `studio`, 연결 제한 시간은 5초이며 `POSTGRES_SCHEMA`, `POSTGRES_CONNECT_TIMEOUT`으로 지정할 수 있습니다.
+- `memory`에서는 DB 파일과 연결을 사용하지 않습니다. `postgres` 연결 실패 시 메모리로 자동 전환하지 않습니다.
+
+DB가 실행 중인 상태에서 프로젝트 루트의 Python 3.12 Conda 환경을 사용합니다.
+
+```powershell
+python -m pip install -r requirements.txt
+$env:STUDIO_STORAGE = "postgres"
+
+# 기존 데이터를 삭제하지 않고 스키마만 준비. AI API 호출 없음.
+python -X utf8 -m multi_ai_studio --init-db
+
+# 실제 AI API 없이 Mock으로 새 대화 저장
+$env:STUDIO_PROVIDER = "mock"
+$env:STUDIO_PLANNER_PROVIDER = "mock"
+$env:STUDIO_REVIEWER_PROVIDER = "mock"
+python -X utf8 -m multi_ai_studio --prompt "클라우드 포트폴리오 계획을 만들어 줘"
+```
+
+출력된 `conversation_id`를 복사합니다. 아래 명령은 각각 별도 프로그램 실행이며, 같은 ID로 이전 기록을 복원합니다.
+
+```powershell
+$conversationId = "위에서 출력된 conversation_id"
+
+# 이전 문맥을 읽어 새 질문과 함께 Planner·Reviewer에 전달
+python -X utf8 -m multi_ai_studio --conversation-id $conversationId --prompt "이전 계획을 이어서 검토해 줘"
+
+# 저장된 질문·답변·Provider·모델·토큰·UTC 생성 시간만 조회
+python -X utf8 -m multi_ai_studio --conversation-id $conversationId --show-history
+```
+
+`--show-history`는 새 질문을 저장하거나 AI API를 호출하지 않으며 AI 키도 요구하지 않습니다. `--init-db`도 AI Provider를 생성하지 않습니다. 존재하지 않는 대화 ID는 오류로 처리하고 새 대화로 대체하지 않습니다. 메모리 모드는 프로세스 종료 시 기록이 사라지므로 프로그램 재실행 후 이어가기는 PostgreSQL 모드에서 사용합니다.
+
+같은 대화 ID에서 에이전트별 Provider 설정을 바꾸면, 복원한 최근 대화와 이번 Planner 답변을 새로 선택한 모델에 전달합니다. 저장돼 있던 Provider·모델 정보는 변경하지 않습니다. 전체 기록은 DB에 유지하며, 모델에 전달하는 과거 메시지 개수는 기존 `STUDIO_MAX_HISTORY_MESSAGES` 설정을 따릅니다.
+
+### 저장 구조와 오류 처리
+
+`multi_ai_studio/repositories/sql/001_init.sql`과 `PostgresConversationRepository.initialize_schema()`가 초기화를 담당합니다. 최초 PostgreSQL 선택 시에도 자동 초기화하며, 반복 실행은 기존 데이터를 보존합니다. 운영 코드에는 테이블·행·볼륨 삭제나 기록 초기화 기능을 추가하지 않았습니다.
+
+| 테이블 | 저장 내용 |
+| --- | --- |
+| `studio.schema_migrations` | 적용된 초기 스키마 버전과 적용 시각 |
+| `studio.conversations` | 대화 ID, 버전, UTC 생성 시각 |
+| `studio.messages` | 대화·메시지 ID, 순서, 턴 버전, 역할, 질문/답변 본문, 에이전트, Provider, 모델, 종료 사유, 출력 한도, 토큰 사용량, UTC 생성 시각 |
+
+질문은 `role=user`, 답변은 `role=assistant`로 저장합니다. 토큰 필드는 `prompt_tokens`, `completion_tokens`, `reasoning_tokens`이며, API에서 제공하지 않는 값과 Mock 사용량은 SQL `NULL`로 남깁니다. Groq와 Gemini의 원본 토큰 카운터는 제공하는 API의 의미 그대로 기록하며, 과금액이나 통합 토큰 합계를 추정하지 않습니다. `created_at`은 생성 시각이며 생성에 걸린 시간은 아닙니다.
+
+한 턴의 질문과 AI 답변은 하나의 트랜잭션으로 저장합니다. 저장 직전에 대화 행을 잠그고 예상 버전을 검사하며, 충돌 시 `ConversationConflictError`를 반환합니다. 조회도 헤더·버전·메시지가 일관되도록 읽습니다. AI 응답을 기다리는 동안에는 DB 트랜잭션을 열어두지 않습니다.
+
+DB 접속·인증 실패는 `StorageConnectionError`, SQL·커밋 처리 실패는 `StorageTransactionError`로 변환하며 비밀번호·DSN·원본 드라이버 오류를 출력하지 않습니다. 실패한 트랜잭션은 롤백하고 연결을 닫습니다. 커밋 도중 연결이 끊기면 저장 여부가 불확실할 수 있으므로 기록을 확인한 뒤 직접 판단해야 합니다. DB 오류나 버전 충돌에 대한 자동 재시도와 AI 재호출은 하지 않습니다.
+
+연결과 트랜잭션 처리는 [Psycopg 공식 문서](https://www.psycopg.org/psycopg3/docs/basic/transactions.html)를, 행 잠금은 [PostgreSQL 16 문서](https://www.postgresql.org/docs/16/explicit-locking.html)를 참고했습니다.
+
 ## Mock AI 실행
 
 ```powershell
@@ -148,6 +207,7 @@ Windows 터미널이나 로그에서 한글이 깨지면 `python -X utf8 -m mult
 | 환경 변수 | 기본값 | 역할 |
 | --- | --- | --- |
 | `STUDIO_PROVIDER` | `mock` | 전역 기본값: `mock`, `gemini`, `groq` |
+| `STUDIO_STORAGE` | `memory` | `memory` 또는 `postgres`. DB 접속은 기존 `.env.db` 사용 |
 | `STUDIO_PLANNER_PROVIDER` | 미지정 | Planner Provider. 미지정·빈 값이면 전역 값 사용 |
 | `STUDIO_REVIEWER_PROVIDER` | 미지정 | Reviewer Provider. 미지정·빈 값이면 전역 값 사용 |
 | `STUDIO_MAX_HISTORY_MESSAGES` | `50` | AI 요청에 포함할 이전 대화 메시지의 최대 개수 |
@@ -289,7 +349,17 @@ $env:GEMINI_MAX_OUTPUT_TOKENS = "2048"
 python -m unittest discover -s tests -v
 ```
 
-기존 테스트를 유지하고 Groq 및 서로 다른 Provider 간 협업 테스트를 추가했습니다. Gemini·Groq 테스트는 `httpx.MockTransport`로 HTTP 응답을 재현하고 실제 소켓 연결을 차단합니다. `.env` 테스트는 임시 파일을 사용하며 프로젝트의 실제 `.env`나 키를 읽지 않습니다. 무료 모델 제한, 요청 형식, 에이전트별 설정 우선순위, 서로 다른 Provider 간 문맥 전달, 모델 출처 표시, 429·인증·타임아웃·잘못된 응답, 비밀값 비노출과 실패 시 저장 취소를 검증합니다. 출력 한도 테스트는 설정 전달·유효성, 정상/잘림/종료 사유 누락, 사용량 표시, 부분 응답 저장, 빈 잘림 응답 오류와 자동 재호출 금지를 재현합니다.
+기존 테스트를 유지하고 저장소 설정·DB 오류·실제 PostgreSQL 통합 테스트를 추가했습니다. Gemini·Groq 테스트는 `httpx.MockTransport`로 HTTP 응답을 재현하고 실제 소켓 연결을 차단합니다. `.env` 테스트는 임시 파일을 사용하며 프로젝트의 실제 `.env`나 키를 읽지 않습니다. 무료 모델 제한, 요청 형식, 에이전트별 설정 우선순위, 서로 다른 Provider 간 문맥 전달, 모델 출처 표시, 429·인증·타임아웃·잘못된 응답, 비밀값 비노출과 실패 시 저장 취소를 검증합니다. 출력 한도 테스트는 설정 전달·유효성, 정상/잘림/종료 사유 누락, 사용량 표시, 부분 응답 저장, 빈 잘림 응답 오류와 자동 재호출 금지를 재현합니다.
+
+PostgreSQL 통합 테스트는 기본적으로 건너뛰어 일반 테스트가 DB 없이 실행되도록 했습니다. 실제 DB가 실행 중일 때 아래처럼 활성화합니다. 실제 AI API는 사용하지 않습니다.
+
+```powershell
+$env:STUDIO_RUN_POSTGRES_TESTS = "1"
+python -m unittest discover -s tests -v
+Remove-Item Env:STUDIO_RUN_POSTGRES_TESTS
+```
+
+통합 테스트는 새 UUID가 붙은 `studio_test_*` 스키마를 독점 생성하고, 그 테스트에서 만든 스키마만 종료 시 정리합니다. 기존 스키마와 데이터를 비우거나 삭제하지 않습니다. 모든 메시지 필드의 복원, 별도 CLI 프로세스 재실행, 복원 문맥의 다른 모델 전달(모의 HTTP), 동시 버전 충돌, 배치 저장 중 실제 DB 오류의 전체 롤백을 검증합니다.
 
 ## 파일별 역할
 
@@ -298,15 +368,16 @@ python -m unittest discover -s tests -v
 | `compose.yaml` | PostgreSQL 16, 로컬 포트 바인딩, Named Volume, Healthcheck |
 | `.env.db` | 로컬 DB 전용 설정과 비밀번호. Git 제외, AI 키 없음 |
 | `environment.yml` | Python 3.12 Conda 환경과 기본 패키지 정의 |
-| `requirements.txt` | `httpx`, `python-dotenv` 런타임 의존성 |
+| `requirements.txt` | `httpx`, `python-dotenv`, `psycopg[binary]` 런타임 의존성 |
 | `pyproject.toml` | 패키지 정보, Python 버전 조건, setuptools 빌드 설정 |
 | `.env.example` | 비밀값 없는 환경 변수 템플릿 |
 | `.gitignore` | 실제 환경 파일, Python 캐시와 빌드 생성물의 Git 포함 방지 |
 | `.dockerignore` | 향후 컨테이너 빌드 문맥에서 비밀값과 불필요한 파일 제외 |
 | `multi_ai_studio/__init__.py` | 패키지 설명과 버전 정의 |
 | `multi_ai_studio/__main__.py` | `python -m multi_ai_studio` 실행 진입점 |
-| `multi_ai_studio/cli.py` | 명령행 인자 처리와 실행 결과 출력 |
-| `multi_ai_studio/config.py` | `.env` 자동 읽기, 환경 변수 우선순위와 설정 검증 |
+| `multi_ai_studio/cli.py` | 새 대화·기존 ID 이어가기·기록 조회·스키마 초기화 |
+| `multi_ai_studio/config.py` | AI 설정·저장소 선택과 `.env` 읽기 |
+| `multi_ai_studio/database/config.py` | 기존 `.env.db` 읽기, 접속 검증, 비밀번호 비노출 |
 | `multi_ai_studio/bootstrap.py` | 에이전트별 Provider 선택, 필요한 어댑터·저장소·서비스 조립 |
 | `multi_ai_studio/domain/models.py` | 메시지·대화·생성 결과와 Provider·모델 출처 모델 |
 | `multi_ai_studio/domain/ports.py` | AI Provider와 대화 저장소 인터페이스 |
@@ -315,7 +386,9 @@ python -m unittest discover -s tests -v
 | `multi_ai_studio/providers/mock.py` | 외부 통신 없는 Mock AI 구현 |
 | `multi_ai_studio/providers/gemini.py` | Gemini REST 호출, 모델 버전 확인, 문맥 변환과 오류 처리 |
 | `multi_ai_studio/providers/groq.py` | Groq Chat Completions, 모델·등급 고정, 문맥 변환과 오류 처리 |
-| `multi_ai_studio/repositories/memory.py` | 불변 스냅샷과 버전 검사를 사용하는 메모리 대화 저장소 |
+| `multi_ai_studio/repositories/memory.py` | 기존 메모리 대화 저장소 |
+| `multi_ai_studio/repositories/postgres.py` | PostgreSQL 저장·일관된 조회·버전 검사·트랜잭션 처리 |
+| `multi_ai_studio/repositories/sql/001_init.sql` | 삭제 없이 생성하는 초기 스키마. 패키지 배포에도 포함 |
 | `multi_ai_studio/services/conversation.py` | 순차 AI 실행, 요청 문맥 구성, 턴 단위 저장 |
 | `tests/test_providers.py` | 무료 정책과 Provider 등록·조회, 결정적 Mock 응답 테스트 |
 | `tests/test_repository.py` | 기록 격리·불변성·버전 충돌 테스트 |
@@ -326,6 +399,8 @@ python -m unittest discover -s tests -v
 | `tests/test_groq.py` | Groq 요청·응답·인증·한도·타임아웃·전환 금지 모의 테스트 |
 | `tests/test_collaboration.py` | 에이전트별 설정·Gemini→Groq 협업·출처 출력·실패 시 저장 취소 테스트 |
 | `tests/test_output_limits.py` | 출력 한도·종료 사유·잘림 경고·사용량·부분 응답 전달·재호출 금지 테스트 |
+| `tests/test_storage_config.py` | 저장소 선택·접속 설정·오류 비노출·기록 조회 테스트 |
+| `tests/test_postgres_integration.py` | 실제 DB 저장·프로세스 재실행·문맥 복원·충돌·롤백 테스트 |
 | `tests/fakes.py` | 요청을 기록하거나 실패를 재현하는 테스트용 Provider |
 | 하위 패키지의 `__init__.py` | 패키지 경계와 모듈 설명 정의 |
 | `docs/architecture.md` | 의존성 경계, 저장 동작과 향후 확장 방향 |
@@ -338,8 +413,8 @@ python -m unittest discover -s tests -v
 
 ## 구조의 한계와 다음 단계
 
-메모리 저장소의 대화는 프로세스를 종료하면 사라집니다. 버전 검사는 같은 프로세스의 충돌을 감지하는 장치이며 여러 서버 인스턴스 사이의 공유 저장소를 제공하지 않습니다. 이전 문맥 제한은 메시지 개수 기준이며, 입력 문맥의 토큰 수 계산이나 요약 기능은 아직 없습니다. 요청의 출력 한도는 Provider별 설정으로 관리합니다.
+메모리 모드의 대화는 프로세스 종료 시 사라지며, PostgreSQL 모드는 프로세스 사이에 기록과 버전을 공유합니다. 현재는 전체 대화를 읽은 뒤 요청 문맥을 선택하므로 큰 기록에 대한 페이지 조회·보존 정책은 후속 작업입니다. 이전 문맥 제한은 메시지 개수 기준이며, 입력 문맥의 토큰 수 계산이나 요약 기능은 아직 없습니다. 요청의 출력 한도는 Provider별 설정으로 관리합니다.
 
 Gemini 연결은 Google 공식 [모델 문서](https://aistudio.google.com/docs/models/gemini-3.1-flash-lite), [generateContent REST 규격](https://aistudio.google.com/api-reference/generate-content/generate-content), [API 키 문서](https://aistudio.google.com/docs/api-key), [오류 코드 문서](https://aistudio.google.com/docs/api-errors)를 참고했습니다. Groq 연결은 공식 [Quickstart](https://console.groq.com/docs/quickstart), [모델 문서](https://console.groq.com/docs/model/openai/gpt-oss-120b), [오류 문서](https://console.groq.com/docs/errors)도 참고했습니다. 두 API 모두 SDK 대신 `httpx`로 구현해 요청 형식과 재시도·전환 여부를 직접 제어합니다.
 
-현재 Provider와 저장소 인터페이스는 동기 방식입니다. FastAPI를 연결할 때는 비동기 어댑터로 전환하거나 작업을 스레드풀로 분리해 요청 처리 루프를 막지 않도록 해야 합니다. PostgreSQL 서버는 Compose로 실행하며, 애플리케이션의 PostgreSQL 저장소 연동·컨테이너 이미지와 Kubernetes 배포 구성은 다음 단계에서 추가합니다. 세부 방향은 [아키텍처 문서](docs/architecture.md)에 정리했습니다.
+현재 Provider와 저장소 인터페이스는 동기 방식입니다. FastAPI를 연결할 때는 비동기 어댑터로 전환하거나 작업을 스레드풀로 분리해 요청 처리 루프를 막지 않도록 해야 합니다. PostgreSQL 서버는 Compose로 실행하며, 애플리케이션의 컨테이너 이미지와 Kubernetes 배포 구성은 다음 단계에서 추가합니다. 세부 방향은 [아키텍처 문서](docs/architecture.md)에 정리했습니다.

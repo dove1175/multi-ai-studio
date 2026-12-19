@@ -11,6 +11,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "httpx>=0.28.1,<0.29",
     "python-dotenv>=1.0.1,<2",
+    "psycopg[binary]>=3.2.3,<3.4",
 ]
 
 [project.scripts]
@@ -19,3 +20,6 @@ multi-ai-studio = "multi_ai_studio.cli:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["multi_ai_studio*"]
+
+[tool.setuptools.package-data]
+multi_ai_studio = ["repositories/sql/*.sql"]

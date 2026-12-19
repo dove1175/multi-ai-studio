@@ -121,15 +121,22 @@ class GeminiProvider:
                 if finish_reason == "MAX_TOKENS":
                     raise ProviderOutputLimitError("gemini", finish_reason, self._max_output_tokens)
                 raise ValueError
+            usage = data.get("usageMetadata") or {}
+            if not isinstance(usage, dict):
+                raise ValueError
+            result = GenerationResult(
+                content=text, provider_id="gemini", model_name=model_name,
+                finish_reason=finish_reason, output_token_limit=self._max_output_tokens,
+                prompt_tokens=usage.get("promptTokenCount"),
+                completion_tokens=usage.get("candidatesTokenCount"),
+                reasoning_tokens=usage.get("thoughtsTokenCount"),
+            )
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             # Never include vendor response bodies, prompts, or HTTP request objects.
             raise ProviderResponseError(
                 "Gemini가 사용 가능한 텍스트 응답을 반환하지 않았습니다."
             ) from None
-        return GenerationResult(
-            content=text, provider_id="gemini", model_name=model_name,
-            finish_reason=finish_reason, output_token_limit=self._max_output_tokens,
-        )
+        return result
 
     def _payload(self, request: GenerationRequest) -> dict:
         contents: list[dict] = []
