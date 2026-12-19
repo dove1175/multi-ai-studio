@@ -1,0 +1,40 @@
+"""Contracts for replacing AI and persistence without changing the service."""
+
+from typing import Protocol
+
+from multi_ai_studio.domain.models import (
+    Conversation,
+    GenerationRequest,
+    GenerationResult,
+    Message,
+    ProviderMetadata,
+)
+
+
+class AIProvider(Protocol):
+    @property
+    def metadata(self) -> ProviderMetadata:
+        """Return a stable provider ID and an explicit cost classification."""
+        ...
+
+    def generate(self, request: GenerationRequest) -> GenerationResult:
+        """Generate one response; adapters own timeouts and quota handling."""
+        ...
+
+
+class ConversationRepository(Protocol):
+    def create(self) -> Conversation:
+        ...
+
+    def get(self, conversation_id: str) -> Conversation:
+        ...
+
+    def append_messages(
+        self,
+        conversation_id: str,
+        messages: tuple[Message, ...],
+        *,
+        expected_version: int,
+    ) -> Conversation:
+        """Atomically append all messages if the version still matches."""
+        ...

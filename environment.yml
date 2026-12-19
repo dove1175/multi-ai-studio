@@ -1,0 +1,7 @@
+name: multi-ai-studio
+channels:
+  - defaults
+dependencies:
+  - python=3.12
+  - pip
+  - setuptools>=68

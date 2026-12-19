@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "multi-ai-studio"
+version = "0.1.0"
+description = "A modular, mock-first multi-agent AI portfolio platform"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[project.scripts]
+multi-ai-studio = "multi_ai_studio.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["multi_ai_studio*"]
