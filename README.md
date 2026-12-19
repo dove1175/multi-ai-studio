@@ -1,18 +1,19 @@
 # multi-ai-studio
 
-클라우드 엔지니어 취업 포트폴리오를 위한 멀티 AI 에이전트 플랫폼의 초기 구현입니다. 기본값은 외부 통신이나 API 키가 필요 없는 Mock AI이며, 설정을 바꾸면 Gemini와 Groq API를 에이전트별로 선택해 서로 다른 모델을 순서대로 실행할 수 있습니다. Provider와 대화 저장소를 인터페이스로 분리하고 PostgreSQL 영구 저장 및 FastAPI 백엔드를 구현했습니다. CLI와 API가 같은 대화 서비스를 재사용합니다.
+클라우드 엔지니어 취업 포트폴리오를 위한 멀티 AI 에이전트 플랫폼의 초기 구현입니다. 기본값은 외부 통신이나 API 키가 필요 없는 Mock AI이며, 설정을 바꾸면 Gemini와 Groq API를 에이전트별로 선택해 서로 다른 모델을 순서대로 실행할 수 있습니다. Provider와 대화 저장소를 인터페이스로 분리하고 PostgreSQL 영구 저장 및 FastAPI 백엔드를 구현했습니다. CLI와 API가 같은 대화 서비스를 재사용하며, React 프런트엔드에서 대화와 모델 협업을 실행할 수 있습니다.
 
 ## 현재 범위
 
 - Python 3.12와 Conda 환경을 사용합니다.
 - 기존 CLI와 FastAPI/Uvicorn 로컬 서버, Swagger 문서를 제공합니다.
+- React + Vite + TypeScript UI로 대화방·이력·질문·에이전트별 모델 선택을 제공합니다.
 - 기본 에이전트는 `planner`와 `reviewer`이며, 뒤에서 실행되는 에이전트는 앞선 응답을 문맥으로 받습니다.
 - `STUDIO_STORAGE=memory|postgres`로 저장소를 선택하고, 저장된 대화 ID로 이어가거나 기록만 조회할 수 있습니다.
 - Mock, Gemini, Groq Provider를 제공합니다. 무료 등급 지원을 확인한 `gemini-3.1-flash-lite`와 `openai/gpt-oss-120b`만 허용합니다.
 - Planner와 Reviewer의 Provider를 각각 지정할 수 있으며, 응답마다 실제 Provider와 모델 정보를 출력·저장합니다.
 - HTTP 호출에는 `httpx`, 설정 파일 읽기에는 `python-dotenv`를 사용하며 테스트 도구는 기존 `unittest`를 유지합니다.
 - PostgreSQL 16의 로컬 Docker Compose 환경과 대화 기록 영구 저장을 제공합니다. 기존 메모리 저장소도 기본값으로 유지합니다.
-- UI, AWS 배포, 유료 API, OpenClaw 및 AI 애플리케이션의 컨테이너 배포는 구현하지 않았습니다.
+- 삼국지 디자인·캐릭터 애니메이션, AWS 배포, 유료 API, OpenClaw 및 AI 애플리케이션의 컨테이너 배포는 구현하지 않았습니다.
 
 ## 실행 환경 준비
 
@@ -44,7 +45,7 @@ conda env update -f environment.yml
 
 ## FastAPI 로컬 서버 실행 — Git Bash
 
-기존 CLI와 같은 서비스·저장소를 사용하는 백엔드입니다. 프런트엔드는 포함하지 않습니다. 아래 명령은 Git Bash 기준이며 기존 `.env`와 `.env.db`를 수정하지 않습니다.
+기존 CLI와 같은 서비스·저장소를 사용하는 백엔드입니다. React 프런트엔드 실행 방법은 다음 절에 있습니다. 아래 명령은 Git Bash 기준이며 기존 `.env`와 `.env.db`를 수정하지 않습니다.
 
 ```bash
 cd /c/Users/KSG/Desktop/portfolio-project/multi-ai-studio
@@ -66,7 +67,7 @@ python -m multi_ai_studio.api
 
 서버 실행 후 [상태 확인](http://127.0.0.1:8000/health), [Swagger 문서](http://127.0.0.1:8000/docs), [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)을 사용할 수 있습니다. 중지는 실행 터미널에서 `Ctrl+C`입니다. 포트를 바꾸려면 실행 전에 `export STUDIO_API_PORT=8001`처럼 설정합니다. `STUDIO_STORAGE=memory`도 지원하며 같은 서버의 요청들은 하나의 메모리 저장소를 공유하지만 서버를 종료하면 사라집니다.
 
-진입점은 Uvicorn을 `127.0.0.1`, 단일 worker, `proxy_headers=False`로 실행합니다. 앱에서도 loopback 클라이언트와 로컬 Host를 검사하며 다른 Origin의 브라우저 요청을 거부합니다. 임의의 호스트 바인딩·프록시 신뢰·CORS 허용 설정은 제공하지 않습니다. 로컬 개발용 API이며 외부 배포·공유 인증·프런트엔드는 이번 범위에 포함하지 않습니다.
+진입점은 Uvicorn을 `127.0.0.1`, 단일 worker, `proxy_headers=False`로 실행합니다. 앱에서도 loopback 클라이언트와 로컬 Host를 검사하며 다른 Origin의 브라우저 요청을 거부합니다. 임의의 호스트 바인딩·프록시 신뢰·CORS 허용 설정은 제공하지 않습니다. 로컬 개발용 API이며 외부 배포·공유 인증은 이번 범위에 포함하지 않습니다. React 개발 화면은 아래 Vite 프록시를 통해 같은 출처로 연결합니다.
 
 ### API 목록
 
@@ -136,6 +137,51 @@ curl -fsS "$base/conversations?limit=20&offset=0"
 PostgreSQL 모드에서 API와 CLI는 동일한 DB와 스키마를 사용합니다. API에서 만든 ID를 기존 CLI의 `--conversation-id`·`--show-history`로 조회하거나 이어갈 수 있으며, 서버 재실행 후에도 같은 ID가 유지됩니다.
 
 구현은 [FastAPI 동기 처리 문서](https://fastapi.tiangolo.com/async/), [TestClient 문서](https://fastapi.tiangolo.com/reference/testclient/), [Uvicorn 설정](https://uvicorn.dev/settings/)을 참고했습니다.
+
+## React 프런트엔드 실행 — Git Bash
+
+`frontend/`는 React + Vite + TypeScript로 구성한 기능 중심 UI입니다. Node.js는 `22.12+`(22.x), `24.x` 또는 `26+`와 npm이 필요합니다. 설치된 버전은 `node --version`, `npm --version`으로 확인합니다. Python은 기존 Conda 환경을 계속 사용합니다.
+
+위 FastAPI 실행 명령으로 **첫 번째 터미널**에서 백엔드를 실행한 뒤, **두 번째 Git Bash 터미널**에서 실행합니다.
+
+```bash
+cd /c/Users/KSG/Desktop/portfolio-project/multi-ai-studio/frontend
+
+# 최초 설치 또는 lockfile 변경 후
+npm ci
+npm run dev
+```
+
+[프런트엔드 열기](http://127.0.0.1:5173) → **새 대화방 만들기** → 질문 입력 → **협업 실행** 순서로 사용합니다. 두 모델의 기본값은 항상 Mock입니다. 기존 대화는 왼쪽 목록에서 선택하고 같은 대화에 질문을 계속 보낼 수 있습니다. 목록은 20개씩 추가 조회합니다. 선택한 대화 ID는 주소의 `?conversation=...`에 남아 페이지 새로고침 후 복원됩니다. PostgreSQL 모드는 백엔드 재시작 후에도 복원되며, 메모리 모드는 서버 종료 시 초기화됩니다.
+
+Planner와 Reviewer는 각각 Mock(`mock-v1`), Gemini(`gemini-3.1-flash-lite`), GPT-OSS(`openai/gpt-oss-120b`, Provider ID `groq`)를 선택할 수 있습니다. 선택은 다음 질문에 적용되며, 저장된 답변에는 서버가 반환한 실제 에이전트·Provider·모델명을 표시합니다. 실제 모델 선택 후 전송하면 해당 API를 호출하므로, API를 호출하지 않는 검증은 두 선택을 Mock으로 유지합니다. 프런트엔드 테스트의 Gemini·GPT-OSS 응답도 모의 응답입니다.
+
+화면은 로딩·요청 오류·토큰 한도에 따른 응답 잘림을 표시하고, 펼칠 수 있는 응답 메타데이터에서 종료 사유·토큰 한도·제공된 사용량을 확인할 수 있습니다. 미제공 사용량을 0으로 추정하지 않습니다. 전송 중에는 중복 실행을 막으며 자동 재요청·자동 이어 쓰기·유료 모델 전환은 없습니다. 오류 시 입력을 보존합니다. 전송 오류 뒤에는 **기록 새로고침**으로 저장 여부를 확인한 후 다시 실행하세요. 서버 저장 후 후속 조회만 실패한 경우에도 반환된 답변은 화면에 남습니다.
+
+### 연결과 비밀값 경계
+
+브라우저는 같은 출처의 `/api/...`만 호출합니다. Vite가 이를 `http://127.0.0.1:8000/...`으로 프록시하며 Host와 Origin을 보존하므로, 기존 FastAPI의 로컬·동일 출처 검사와 CORS 제한을 유지합니다. 개발 서버는 `127.0.0.1:5173`, 빌드 미리보기는 `127.0.0.1:4173`에만 바인딩합니다. 두 포트 모두 사용 중이면 다른 포트로 자동 변경하지 않고 종료합니다.
+
+기본 백엔드 포트는 8000입니다. 포트를 변경하면 **두 터미널 모두** 실행 전에 `export STUDIO_API_PORT=8001`처럼 같은 값을 지정합니다. Vite 설정의 서버 측 코드에서만 읽으며 브라우저 번들에 환경 변수를 주입하지 않습니다.
+
+프런트엔드용 `.env`나 API 키 입력은 필요하지 않습니다. 기존 루트 `.env`, `.env.db`는 백엔드만 사용합니다. Vite에서 상위 폴더의 환경 파일을 읽지 않으며 브라우저의 요청 본문·저장소에는 인증 정보나 DB 설정을 넣지 않습니다. 비밀값에 `VITE_` 접두사를 붙이거나 프런트엔드 소스에 복사하지 마세요.
+
+Markdown 답변은 `react-markdown` + `remark-gfm` + `rehype-sanitize`로 렌더링합니다. 원시 HTML을 건너뛰고 위험한 URL을 제거하며, 외부 링크에는 `noopener noreferrer`를 적용합니다. 외부 이미지는 설명 텍스트로 표시해 자동 요청을 막습니다. 구현 근거는 [Vite 프록시 문서](https://vite.dev/config/server-options.html#server-proxy), [react-markdown 보안 문서](https://github.com/remarkjs/react-markdown#security), [rehype-sanitize 문서](https://github.com/rehypejs/rehype-sanitize)입니다.
+
+### 프런트엔드 테스트·빌드
+
+```bash
+cd /c/Users/KSG/Desktop/portfolio-project/multi-ai-studio/frontend
+npm test
+npm run build
+
+# 빌드 결과를 로컬에서 확인할 때만 실행 (백엔드도 실행 필요)
+npm run preview
+```
+
+`npm test`는 Vitest + Testing Library로 대화 생성·이력 및 URL 복원·기존 ID 이어가기·모델 선택·중복 전송 방지·인증/429/타임아웃 오류·응답 잘림·Markdown 보안을 모의 검증합니다. 실제 AI API를 호출하지 않습니다. `npm run build`는 TypeScript 검사 후 `frontend/dist/`를 생성합니다. `npm run preview`는 [로컬 빌드 미리보기](http://127.0.0.1:4173)이며 운영 배포 서버가 아닙니다.
+
+`frontend/package-lock.json`은 재현 가능한 설치를 위해 관리하고 `node_modules/`, `dist/`, `coverage/`, Vite 캐시는 Git과 Docker 빌드 문맥에서 제외합니다. 서버 종료는 각 터미널에서 `Ctrl+C`입니다. 삼국지 디자인·캐릭터 애니메이션·외부 배포는 이후 단계입니다.
 
 ## 로컬 PostgreSQL 16 실행 환경
 
@@ -464,6 +510,15 @@ FastAPI 테스트는 loopback TestClient로 대화 생성·목록·협업·이�
 
 | 파일 또는 디렉터리 | 역할 |
 | --- | --- |
+| `frontend/package.json`, `frontend/package-lock.json` | React/Vite 런타임·테스트 의존성과 고정 설치 정보 |
+| `frontend/vite.config.ts`, `frontend/tsconfig.json` | 로컬 서버·API 프록시·Vitest·엄격한 TypeScript 설정 |
+| `frontend/index.html`, `frontend/src/main.tsx` | 한국어 문서와 React 진입점 |
+| `frontend/src/App.tsx` | 대화 목록·생성·복원·질문·에이전트별 선택·로딩·오류 |
+| `frontend/src/api.ts`, `frontend/src/types.ts` | FastAPI 공개 DTO와 비밀값 없는 상대 경로 HTTP 클라이언트 |
+| `frontend/src/components/MessageCard.tsx` | 발화 주체·실제 모델·종료 사유·사용량·잘림 표시 |
+| `frontend/src/components/SafeMarkdown.tsx` | HTML·URL 정제와 외부 이미지 요청 차단 |
+| `frontend/src/styles.css` | 기능 중심의 반응형 화면 |
+| `frontend/src/**/*.test.*`, `frontend/src/test/` | 화면·HTTP·Markdown 보안 모의 테스트와 설정 |
 | `compose.yaml` | PostgreSQL 16, 로컬 포트 바인딩, Named Volume, Healthcheck |
 | `.env.db` | 로컬 DB 전용 설정과 비밀번호. Git 제외, AI 키 없음 |
 | `environment.yml` | Python 3.12 Conda 환경과 기본 패키지 정의 |

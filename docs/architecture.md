@@ -5,6 +5,7 @@
 핵심 서비스가 특정 웹 프레임워크, AI API, 데이터베이스에 의존하지 않도록 구성합니다. Mock, Gemini, Groq Provider와 메모리·PostgreSQL 저장소를 제공하며, 이후 연결할 기술은 인터페이스를 통해 교체합니다.
 
 ```text
+React UI → Vite /api 프록시 → FastAPI routes
 CLI / FastAPI routes
  └─ bootstrap / config
      └─ ConversationService
@@ -107,6 +108,22 @@ CLI는 종료 사유와 요청 한도를 항상 표시하고, API가 준 사용�
 진입점은 Uvicorn을 127.0.0.1과 단일 worker로 실행하고 proxy_headers를 끕니다. ASGI 미들웨어는 실제 loopback peer, 로컬 Host와 같은 Origin을 검사합니다. CORS·외부 호스트 설정·외부 배포용 인증은 제공하지 않는 로컬 개발 범위입니다. Swagger는 /docs, OpenAPI는 /openapi.json에 제공합니다.
 
 API 오류는 404·409·422·429·502·503·504 등 명시한 상태와 고정 메시지로 변환합니다. 입력 검증에서 원문 입력값과 알 수 없는 필드명을 반사하지 않으며, 설정·API 키·비밀번호·접속 문자열·원본 예외를 응답에 넣지 않습니다. 예기치 않은 예외도 원본 로그나 traceback을 출력하지 않고 500으로 처리합니다. AI 호출과 트랜잭션 재시도는 하지 않습니다.
+
+## React 프런트엔드
+
+`frontend/`의 React/TypeScript 화면은 FastAPI의 공개 DTO만 사용합니다. API 키·DB 설정·대화 문맥 조립은 백엔드에 두고, 브라우저는 질문·명시적으로 선택한 두 Provider만 전송합니다. Planner/Reviewer 모두 새 페이지의 기본값은 Mock입니다. GPT-OSS 선택은 Groq Provider ID로 매핑합니다.
+
+```text
+브라우저 (127.0.0.1:5173)
+  └─ /api/* → Vite loopback 프록시 (Host/Origin 보존)
+       └─ FastAPI (127.0.0.1:8000) → 기존 서비스/Provider/저장소
+```
+
+프록시는 /api 접두사만 제거하고 같은 로컬 호스트로 연결합니다. changeOrigin은 false이며 FastAPI의 동일 출처 검사나 CORS를 완화하지 않습니다. 포트만 서버 측 STUDIO_API_PORT로 지정할 수 있고 외부 대상 URL 설정은 없습니다. Vite는 frontend를 파일 접근 경계로 사용하며 루트 .env를 불러오지 않습니다. 개발·미리보기 모두 loopback 주소와 고정 포트로 시작합니다.
+
+대화 목록은 20개씩 읽고 선택한 ID를 URL에 남겨 새로고침 시 서버에서 복원합니다. 모델 선택은 과거 기록과 독립적입니다. 전송 중 UI와 동기 참조 잠금으로 중복 POST를 막습니다. 성공한 턴은 반환된 응답을 즉시 표시한 후 서버의 전체 기록으로 교체하므로, 후속 읽기 실패로 답변이 사라지지 않습니다. 오류 입력은 보존하며 자동 AI 재요청은 없습니다. 저장 여부가 불확실하면 읽기 전용 새로고침으로 확인합니다.
+
+답변 본문은 react-markdown, GFM, rehype-sanitize로 렌더링하고 raw HTML을 허용하지 않습니다. HTTP(S)/문서 내 앵커 이외의 링크를 막고 외부 이미지는 텍스트로 대체합니다. 메타데이터·오류·사용자 질문은 React 텍스트로 출력합니다. 종료 사유에 따른 서버 is_truncated 값을 표시하고 없는 토큰 사용량은 미제공으로 유지합니다.
 
 ## PostgreSQL 실행 환경과 영구 저장
 

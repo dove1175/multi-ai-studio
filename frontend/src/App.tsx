@@ -1,0 +1,260 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { api, describeError, isAborted } from './api';
+import { MessageCard, formatTime } from './components/MessageCard';
+import { PROVIDERS, type Conversation, type ConversationSummary, type Health, type Message, type Provider } from './types';
+
+function rememberConversation(id: string) {
+  const url = new URL(window.location.href);
+  url.searchParams.set('conversation', id);
+  window.history.replaceState(null, '', url);
+}
+
+function localQuestion(content: string): Message {
+  return {
+    message_id: 'pending-user-' + crypto.randomUUID(), role: 'user', content,
+    created_at: new Date().toISOString(), agent_id: null, provider_id: null,
+    model_name: null, finish_reason: null, output_token_limit: null,
+    prompt_tokens: null, completion_tokens: null, reasoning_tokens: null, is_truncated: false,
+  };
+}
+
+export default function App() {
+  const [rooms, setRooms] = useState<ConversationSummary[]>([]);
+  const [nextOffset, setNextOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [listLoading, setListLoading] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+  const [conversation, setConversation] = useState<Conversation | null>(null);
+  const [loadingConversation, setLoadingConversation] = useState(false);
+  const [pending, setPending] = useState<'create' | 'send' | null>(null);
+  const [health, setHealth] = useState<Health | null>(null);
+  const [healthError, setHealthError] = useState(false);
+  const [prompt, setPrompt] = useState('');
+  // Explicit choices override server defaults. A fresh page always starts with Mock.
+  const [planner, setPlanner] = useState<Provider>('mock');
+  const [reviewer, setReviewer] = useState<Provider>('mock');
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const lock = useRef(false);
+  const listRequest = useRef(0);
+  const busy = pending !== null || loadingConversation;
+
+  async function refreshList(offset = 0, signal?: AbortSignal) {
+    const requestId = ++listRequest.current;
+    setListLoading(true);
+    setListError(null);
+    try {
+      const page = await api.list(offset, signal);
+      if (requestId !== listRequest.current) return;
+      setRooms((previous) => {
+        const combined = offset === 0 ? page.items : [...previous, ...page.items];
+        return combined.filter((room, index, all) =>
+          all.findIndex((other) => other.conversation_id === room.conversation_id) === index);
+      });
+      setNextOffset(offset + page.items.length);
+      setHasMore(page.items.length === page.limit);
+    } catch (failure) {
+      if (!isAborted(failure) && requestId === listRequest.current) setListError(describeError(failure));
+    } finally {
+      if (requestId === listRequest.current) setListLoading(false);
+    }
+  }
+
+  async function checkHealth(signal?: AbortSignal) {
+    try {
+      setHealth(await api.health(signal));
+      setHealthError(false);
+    } catch (failure) {
+      if (!isAborted(failure)) { setHealth(null); setHealthError(true); }
+    }
+  }
+
+  async function openConversation(id: string, signal?: AbortSignal) {
+    if (lock.current) return;
+    lock.current = true;
+    setLoadingConversation(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const room = await api.get(id, signal);
+      setConversation(room);
+      rememberConversation(room.conversation_id);
+      if (conversation?.conversation_id !== id) setPrompt('');
+    } catch (failure) {
+      if (!isAborted(failure)) setError(describeError(failure));
+    } finally {
+      setLoadingConversation(false);
+      lock.current = false;
+    }
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void checkHealth(controller.signal);
+    void refreshList(0, controller.signal);
+    const id = new URLSearchParams(window.location.search).get('conversation');
+    if (id) {
+      // Skip StrictMode's first aborted setup before acquiring the operation lock.
+      void Promise.resolve().then(() => {
+        if (!controller.signal.aborted) void openConversation(id, controller.signal);
+      });
+    }
+    return () => controller.abort();
+  }, []);
+
+  async function createConversation() {
+    if (lock.current) return;
+    lock.current = true;
+    setPending('create');
+    setError(null);
+    setNotice(null);
+    try {
+      const room = await api.create();
+      setConversation(room);
+      setPrompt('');
+      rememberConversation(room.conversation_id);
+      await refreshList();
+    } catch (failure) {
+      setError(describeError(failure));
+    } finally {
+      setPending(null);
+      lock.current = false;
+    }
+  }
+
+  async function sendQuestion(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (lock.current || !conversation || !prompt.trim()) return;
+    lock.current = true;
+    setPending('send');
+    setError(null);
+    setNotice(null);
+    const question = prompt.trim();
+    const current = conversation;
+    try {
+      const result = await api.run(current.conversation_id, {
+        prompt: question, mode: 'collaboration',
+        planner_provider: planner, reviewer_provider: reviewer,
+      });
+      setPrompt('');
+      setNotice(result.warnings.length ? result.warnings.join(' ') : null);
+      // Keep returned answers visible even if the following canonical read fails.
+      setConversation({
+        ...current, version: result.version,
+        messages: [...current.messages, localQuestion(question), ...result.messages],
+      });
+      try {
+        setConversation(await api.get(current.conversation_id));
+      } catch {
+        setError('응답은 저장됐지만 최신 기록 조회에 실패했습니다. 기록 새로고침으로 확인해 주세요. (history_refresh_failed)');
+      }
+      await refreshList();
+    } catch (failure) {
+      setError(describeError(failure));
+    } finally {
+      setPending(null);
+      lock.current = false;
+    }
+  }
+
+  return (
+    <div className="studio">
+      <header className="app-header">
+        <div><p className="eyebrow">MULTI AI STUDIO</p><h1>AI 협업 스튜디오</h1></div>
+        <div className={`connection ${healthError ? 'disconnected' : ''}`} role="status">
+          <span className="connection-dot" />
+          {health ? `백엔드 연결됨 · ${health.storage === 'postgres' ? 'PostgreSQL' : '메모리'}`
+            : healthError ? '백엔드 연결 확인 필요' : '백엔드 확인 중…'}
+        </div>
+      </header>
+      <div className="workspace">
+        <aside className="sidebar" aria-label="대화방">
+          <div className="section-title"><h2>대화방</h2><span>{rooms.length}개 불러옴</span></div>
+          <button className="primary full-width" onClick={() => void createConversation()} disabled={busy}>
+            {pending === 'create' ? '대화방 만드는 중…' : '새 대화방 만들기'}
+          </button>
+          <button className="text-button" disabled={listLoading || busy} onClick={() => {
+            void refreshList(); void checkHealth();
+          }}>목록 새로고침</button>
+          {listLoading && <p className="muted" role="status">목록 불러오는 중…</p>}
+          {listError && <p className="inline-error" role="alert">{listError}</p>}
+          {!rooms.length && !listLoading && !listError && <p className="muted">아직 대화방이 없습니다.</p>}
+          <nav className="room-list" aria-label="저장된 대화 목록">
+            {rooms.map((room) => (
+              <button key={room.conversation_id}
+                className={conversation?.conversation_id === room.conversation_id ? 'room active' : 'room'}
+                aria-current={conversation?.conversation_id === room.conversation_id ? 'page' : undefined}
+                disabled={busy} onClick={() => void openConversation(room.conversation_id)}>
+                <strong>대화 {room.conversation_id.slice(0, 8)}</strong>
+                <span>{formatTime(room.created_at)}</span>
+                <span>메시지 {room.message_count}개 · 버전 {room.version}</span>
+              </button>
+            ))}
+          </nav>
+          {hasMore && <button className="secondary full-width" disabled={listLoading || busy}
+            onClick={() => void refreshList(nextOffset)}>이전 대화 더 불러오기</button>}
+          <p className="sidebar-note">PostgreSQL에서는 다시 실행해도 대화가 유지됩니다. 메모리 모드는 서버 종료 시 초기화됩니다.</p>
+        </aside>
+
+        <main className="main-panel">
+          <section className="agent-settings" aria-labelledby="agent-title">
+            <div><h2 id="agent-title">협업 모델</h2><p className="muted">Planner의 계획과 대화 문맥을 Reviewer가 이어받습니다.</p></div>
+            <div className="model-selectors">
+              <label>Planner 모델
+                <select value={planner} disabled={busy} onChange={(event) => setPlanner(event.target.value as Provider)}>
+                  {PROVIDERS.map((provider) => <option key={provider.value} value={provider.value}>{provider.label}</option>)}
+                </select>
+              </label>
+              <span className="flow-arrow" aria-hidden="true">→</span>
+              <label>Reviewer 모델
+                <select value={reviewer} disabled={busy} onChange={(event) => setReviewer(event.target.value as Provider)}>
+                  {PROVIDERS.map((provider) => <option key={provider.value} value={provider.value}>{provider.label}</option>)}
+                </select>
+              </label>
+            </div>
+            <p className="setting-note">기본값은 Mock입니다. 선택한 모델은 다음 질문부터 적용됩니다. Gemini와 GPT-OSS의 키는 백엔드 설정을 사용합니다.</p>
+          </section>
+
+          <section className="conversation-panel" aria-labelledby="conversation-title" aria-busy={busy}>
+            <div className="conversation-heading">
+              <div>
+                <h2 id="conversation-title">{conversation ? '대화 기록' : '대화를 시작해 보세요'}</h2>
+                {conversation && <p className="conversation-id">ID: {conversation.conversation_id} · 버전 {conversation.version}</p>}
+              </div>
+              {conversation && <button className="secondary" disabled={busy}
+                onClick={() => void openConversation(conversation.conversation_id)}>기록 새로고침</button>}
+            </div>
+            {error && <div className="error-panel" role="alert">
+              <strong>요청을 확인해 주세요</strong><p>{error}</p>
+              <p>자동 재요청은 하지 않습니다. 전송 오류가 났다면 기록을 새로고침해 저장 여부를 확인한 후 다시 실행해 주세요.</p>
+            </div>}
+            {notice && <p className="notice" role="status">{notice}</p>}
+            {loadingConversation && <p className="loading-state" role="status">대화 기록 불러오는 중…</p>}
+            {!conversation && !loadingConversation && <div className="empty-state">
+              <div className="empty-mark" aria-hidden="true">AI</div>
+              <h3>두 모델과 함께 계획하고 검토하기</h3>
+              <p>새 대화방을 만들거나 왼쪽 목록에서 기존 대화를 선택하세요.<br />Mock으로 API 키 없이 전체 흐름을 확인할 수 있습니다.</p>
+            </div>}
+            {conversation && !conversation.messages.length && <p className="empty-state">첫 질문을 입력하면 Planner와 Reviewer가 순서대로 답합니다.</p>}
+            <div className="messages" aria-label="질문과 AI 답변">
+              {conversation?.messages.map((message) => <MessageCard key={message.message_id} message={message} />)}
+            </div>
+            {pending === 'send' && <p className="loading-state" role="status">Planner → Reviewer 협업 실행 중… 응답을 기다려 주세요.</p>}
+            <form className="composer" onSubmit={(event) => void sendQuestion(event)}>
+              <label htmlFor="prompt">질문</label>
+              <textarea id="prompt" value={prompt} maxLength={16000} rows={4} disabled={!conversation || busy}
+                onChange={(event) => setPrompt(event.target.value)}
+                placeholder="예: 클라우드 포트폴리오 구축 계획을 제안하고 검토해 줘" aria-describedby="prompt-help" />
+              <div className="composer-footer">
+                <p id="prompt-help">{prompt.length.toLocaleString('ko-KR')} / 16,000자 · 현재 대화의 이전 문맥을 함께 전달합니다.</p>
+                <button className="primary" type="submit" disabled={!conversation || busy || !prompt.trim()}>
+                  {pending === 'send' ? '답변 생성 중…' : '협업 실행'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </main>
+      </div>
+    </div>
+  );
+}

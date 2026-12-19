@@ -7,6 +7,12 @@
 credentials*.json
 service-account*.json
 
+# Frontend dependencies and generated files
+node_modules/
+coverage/
+*.tsbuildinfo
+.vite/
+
 # Python and package outputs
 __pycache__/
 *.py[cod]

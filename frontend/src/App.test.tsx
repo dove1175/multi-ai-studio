@@ -1,0 +1,175 @@
+import { StrictMode } from 'react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import App from './App';
+import { api, ApiError } from './api';
+import { message, room, ROOM_ID, summary } from './test/fixtures';
+import type { TurnResponse } from './types';
+
+vi.mock('./api', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./api')>(),
+  api: { health: vi.fn(), list: vi.fn(), get: vi.fn(), create: vi.fn(), run: vi.fn() },
+}));
+
+const plannerAnswer = message();
+const reviewerAnswer = message({ message_id: 'answer-2', agent_id: 'reviewer', content: '검토를 완료했습니다.' });
+const question = message({ message_id: 'question-1', role: 'user', content: '포트폴리오 계획', agent_id: null, provider_id: null, model_name: null });
+const result: TurnResponse = { conversation_id: ROOM_ID, version: 1, messages: [plannerAnswer, reviewerAnswer], warnings: [] };
+
+beforeEach(() => {
+  vi.mocked(api.health).mockResolvedValue({ status: 'ok', storage: 'postgres' });
+  vi.mocked(api.list).mockResolvedValue({ items: [], limit: 20, offset: 0 });
+  vi.mocked(api.create).mockResolvedValue(room());
+  vi.mocked(api.get).mockResolvedValue(room([question, plannerAnswer, reviewerAnswer]));
+  vi.mocked(api.run).mockResolvedValue(result);
+});
+
+async function createRoom() {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole('button', { name: '새 대화방 만들기' }));
+  await waitFor(() => expect(screen.getByLabelText('질문')).toBeEnabled());
+  return user;
+}
+
+describe('협업 화면', () => {
+  it('Mock을 기본으로 두고 페이지 진입만으로 AI를 실행하거나 방을 만들지 않는다', async () => {
+    render(<App />);
+    expect(await screen.findByText('백엔드 연결됨 · PostgreSQL')).toBeInTheDocument();
+    expect(screen.getByLabelText('Planner 모델')).toHaveValue('mock');
+    expect(screen.getByLabelText('Reviewer 모델')).toHaveValue('mock');
+    expect(screen.getByRole('button', { name: '협업 실행' })).toBeDisabled();
+    expect(api.run).not.toHaveBeenCalled();
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('대화방 생성 후 Mock 협업을 한 번 실행하고 서버 기록과 모델명을 표시한다', async () => {
+    const user = await createRoom();
+    await user.type(screen.getByLabelText('질문'), '포트폴리오 계획');
+    await user.click(screen.getByRole('button', { name: '협업 실행' }));
+    expect(await screen.findByLabelText('Reviewer 메시지')).toHaveTextContent('검토를 완료했습니다.');
+    expect(screen.getByLabelText('Planner 메시지')).toHaveTextContent('mock-v1');
+    expect(screen.getAllByText('포트폴리오 계획')).toHaveLength(1);
+    expect(screen.getByLabelText('질문')).toHaveValue('');
+    expect(api.run).toHaveBeenCalledExactlyOnceWith(ROOM_ID, {
+      prompt: '포트폴리오 계획', mode: 'collaboration', planner_provider: 'mock', reviewer_provider: 'mock',
+    });
+    expect(new URLSearchParams(window.location.search).get('conversation')).toBe(ROOM_ID);
+  });
+
+  it('각 에이전트의 Gemini·GPT-OSS 선택을 정확한 Provider ID로 전송한다', async () => {
+    const user = await createRoom();
+    await user.selectOptions(screen.getByLabelText('Planner 모델'), 'gemini');
+    await user.selectOptions(screen.getByLabelText('Reviewer 모델'), 'groq');
+    const gemini = message({ provider_id: 'gemini', model_name: 'gemini-3.1-flash-lite' });
+    const groq = message({ ...reviewerAnswer, provider_id: 'groq', model_name: 'openai/gpt-oss-120b' });
+    vi.mocked(api.run).mockResolvedValue({ ...result, messages: [gemini, groq] });
+    vi.mocked(api.get).mockResolvedValue(room([question, gemini, groq]));
+    await user.type(screen.getByLabelText('질문'), '서로 검토해 줘');
+    await user.click(screen.getByRole('button', { name: '협업 실행' }));
+    await screen.findByText('openai/gpt-oss-120b', { selector: 'code' });
+    expect(screen.getByLabelText('Planner 메시지')).toHaveTextContent('gemini-3.1-flash-lite');
+    expect(api.run).toHaveBeenCalledExactlyOnceWith(ROOM_ID, {
+      prompt: '서로 검토해 줘', mode: 'collaboration', planner_provider: 'gemini', reviewer_provider: 'groq',
+    });
+  });
+
+  it('저장된 대화를 목록에서 열고 같은 ID로 질문을 이어간다', async () => {
+    vi.mocked(api.list).mockResolvedValue({ items: [summary()], limit: 20, offset: 0 });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: /대화 11111111/ }));
+    expect(await screen.findByText('포트폴리오 계획')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('질문'), '다음 단계');
+    await user.click(screen.getByRole('button', { name: '협업 실행' }));
+    await waitFor(() => expect(api.run).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.run).mock.calls[0][0]).toBe(ROOM_ID);
+    await waitFor(() => expect(screen.getByRole('button', { name: '협업 실행' })).toBeDisabled());
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('페이지 새로고침 시 URL의 대화 ID를 StrictMode에서도 복원한다', async () => {
+    window.history.replaceState(null, '', '/?conversation=' + ROOM_ID);
+    render(<StrictMode><App /></StrictMode>);
+    expect(await screen.findByText('포트폴리오 계획')).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledExactlyOnceWith(ROOM_ID, expect.any(AbortSignal));
+    expect(screen.getByLabelText('Reviewer 모델')).toHaveValue('mock');
+    expect(api.run).not.toHaveBeenCalled();
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('협업 중에는 중복 전송과 모델 변경을 막고 로딩을 표시한다', async () => {
+    let complete!: (value: TurnResponse) => void;
+    vi.mocked(api.run).mockReturnValue(new Promise((resolve) => { complete = resolve; }));
+    const user = await createRoom();
+    await user.type(screen.getByLabelText('질문'), '포트폴리오 계획');
+    await user.dblClick(screen.getByRole('button', { name: '협업 실행' }));
+    expect(screen.getByText(/Planner → Reviewer 협업 실행 중/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Planner 모델')).toBeDisabled();
+    expect(screen.getByLabelText('질문')).toBeDisabled();
+    expect(api.run).toHaveBeenCalledTimes(1);
+    await act(async () => { complete(result); });
+    await waitFor(() => expect(screen.getByLabelText('질문')).toBeEnabled());
+  });
+
+  it.each([
+    ['provider_rate_limit', 429, '요청 한도를 초과했습니다.'],
+    ['provider_authentication_error', 502, '인증에 실패했습니다.'],
+    ['provider_timeout', 504, '요청 시간이 초과됐습니다.'],
+  ])('%s 오류를 표시하고 입력을 보존하며 자동 재호출하지 않는다', async (code, status, text) => {
+    vi.mocked(api.run).mockRejectedValue(new ApiError(text, code, status));
+    const user = await createRoom();
+    await user.type(screen.getByLabelText('질문'), '보존할 질문');
+    await user.click(screen.getByRole('button', { name: '협업 실행' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(screen.getByLabelText('질문')).toHaveValue('보존할 질문');
+    expect(screen.getByRole('button', { name: '협업 실행' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: '기록 새로고침' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(api.run).toHaveBeenCalledTimes(1);
+  });
+
+  it('저장 후 기록 조회가 실패해도 반환된 답변을 보여주며 AI를 다시 호출하지 않는다', async () => {
+    const user = await createRoom();
+    vi.mocked(api.get).mockRejectedValueOnce(new ApiError('조회 실패', 'network_error'));
+    await user.type(screen.getByLabelText('질문'), '포트폴리오 계획');
+    await user.click(screen.getByRole('button', { name: '협업 실행' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('history_refresh_failed');
+    expect(screen.getByLabelText('Reviewer 메시지')).toHaveTextContent('검토를 완료했습니다.');
+    expect(screen.getByLabelText('질문')).toHaveValue('');
+    expect(api.run).toHaveBeenCalledTimes(1);
+  });
+
+  it('토큰 제한으로 잘린 답변과 서버 경고를 표시한다', async () => {
+    const truncated = message({ ...reviewerAnswer, content: '미완성 답변', finish_reason: 'length', output_token_limit: 2048, completion_tokens: 2048, is_truncated: true });
+    const user = await createRoom();
+    vi.mocked(api.run).mockResolvedValue({ ...result, messages: [plannerAnswer, truncated], warnings: ['토큰 한도로 일부 응답이 잘렸습니다.'] });
+    vi.mocked(api.get).mockResolvedValue(room([question, plannerAnswer, truncated]));
+    await user.type(screen.getByLabelText('질문'), '길게 설명해 줘');
+    await user.click(screen.getByRole('button', { name: '협업 실행' }));
+    expect(await screen.findByText(/응답 잘림 · 토큰 한도/)).toBeInTheDocument();
+    expect(screen.getByText('토큰 한도로 일부 응답이 잘렸습니다.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Reviewer 메시지')).toHaveTextContent('length');
+    expect(api.run).toHaveBeenCalledTimes(1);
+  });
+
+  it('목록 페이지를 추가 조회하고 기존 목록을 유지한다', async () => {
+    const items = Array.from({ length: 20 }, (_, i) => summary(`room-${i}`));
+    vi.mocked(api.list).mockResolvedValueOnce({ items, limit: 20, offset: 0 })
+      .mockResolvedValueOnce({ items: [summary('older-room')], limit: 20, offset: 20 });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: '이전 대화 더 불러오기' }));
+    expect(await screen.findByRole('button', { name: /대화 older-ro/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /메시지 0개/ })).toHaveLength(21);
+    expect(api.list).toHaveBeenLastCalledWith(20, undefined);
+  });
+
+  it('공백 질문은 전송할 수 없다', async () => {
+    const user = await createRoom();
+    await user.type(screen.getByLabelText('질문'), '   ');
+    expect(screen.getByRole('button', { name: '협업 실행' })).toBeDisabled();
+    expect(api.run).not.toHaveBeenCalled();
+  });
+});
