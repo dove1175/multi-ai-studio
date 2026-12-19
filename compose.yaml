@@ -1,0 +1,25 @@
+name: multi-ai-studio
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    # Explicit allow-list: never inject the AI application's entire .env file.
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-multi_ai_studio}
+      POSTGRES_USER: ${POSTGRES_USER:-studio}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.db or the shell}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    stop_grace_period: 30s
+
+volumes:
+  postgres_data:

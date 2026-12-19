@@ -10,7 +10,8 @@
 - Mock, Gemini, Groq Provider를 제공합니다. 무료 등급 지원을 확인한 `gemini-3.1-flash-lite`와 `openai/gpt-oss-120b`만 허용합니다.
 - Planner와 Reviewer의 Provider를 각각 지정할 수 있으며, 응답마다 실제 Provider와 모델 정보를 출력·저장합니다.
 - HTTP 호출에는 `httpx`, 설정 파일 읽기에는 `python-dotenv`를 사용하며 테스트 도구는 기존 `unittest`를 유지합니다.
-- UI, AWS 배포, 유료 API, OpenClaw, 실제 데이터베이스 및 컨테이너 배포는 구현하지 않았습니다.
+- PostgreSQL 16의 로컬 Docker Compose 실행 환경을 제공합니다. AI 대화의 DB 연동은 다음 단계이며 현재 메모리 저장소를 유지합니다.
+- UI, AWS 배포, 유료 API, OpenClaw 및 AI 애플리케이션의 컨테이너 배포는 구현하지 않았습니다.
 
 ## 실행 환경 준비
 
@@ -39,6 +40,95 @@ conda env update -f environment.yml
 ```
 
 패키지는 프로젝트 루트에 있으므로 아래 명령은 별도 패키지 설치 없이 실행됩니다. 다른 작업 폴더에서도 import하려면 활성화된 Conda 환경에서 `python -m pip install -e .`로 설치할 수 있습니다.
+
+## 로컬 PostgreSQL 16 실행 환경
+
+이번 단계는 데이터베이스 서버 실행 환경만 구성합니다. AI 대화 기록은 계속 메모리 저장소를 사용하며, DB 드라이버·테이블·마이그레이션·대화 저장 연동은 다음 단계에서 추가합니다. AWS나 외부 유료 서비스는 사용하지 않습니다.
+
+`compose.yaml`은 [PostgreSQL 16 공식 이미지](https://hub.docker.com/_/postgres)를 사용합니다. 호스트 포트는 `127.0.0.1`에만 바인딩하고, 데이터는 `multi-ai-studio_postgres_data` Named Volume의 `/var/lib/postgresql/data`에 보관합니다. `pg_isready` Healthcheck가 준비 상태를 확인합니다.
+
+| 변수 | 기본값/예시 | 용도 |
+| --- | --- | --- |
+| `POSTGRES_HOST` | `127.0.0.1` | 호스트의 DB 클라이언트 접속 주소. Compose 포트 바인딩은 항상 127.0.0.1 |
+| `POSTGRES_PORT` | `5432` | 호스트에 공개할 로컬 포트 |
+| `POSTGRES_DB` | `multi_ai_studio` | 최초 생성할 데이터베이스 |
+| `POSTGRES_USER` | `studio` | 로컬 개발용 초기 DB 사용자 |
+| `POSTGRES_PASSWORD` | 필수, 기본값 없음 | 초기 DB 비밀번호. Git·로그에 기록하지 않음 |
+
+기존 AI용 `.env`는 수정하지 않습니다. 로컬 DB 설정은 별도 `.env.db`에 보관하며 기존 `.gitignore`와 `.dockerignore`의 `.env.*` 규칙으로 제외됩니다. 현재 로컬 작업 환경에는 DB 설정과 무작위 비밀번호를 담은 `.env.db`를 생성했습니다. 비밀번호는 화면에 출력하지 않습니다.
+
+새로 복제한 프로젝트에서만, 프로젝트 루트의 Conda Python으로 아래 명령을 실행해 DB 설정을 생성할 수 있습니다. 기존 `.env.db`가 있으면 그대로 보존합니다.
+
+```powershell
+@'
+from pathlib import Path
+import secrets
+
+path = Path(".env.db")
+if path.exists():
+    print("기존 .env.db를 유지합니다.")
+else:
+    settings = (
+        "POSTGRES_HOST=127.0.0.1\n"
+        "POSTGRES_PORT=5432\n"
+        "POSTGRES_DB=multi_ai_studio\n"
+        "POSTGRES_USER=studio\n"
+        f"POSTGRES_PASSWORD={secrets.token_hex(32)}\n"
+    )
+    with path.open("x", encoding="utf-8", newline="\n") as stream:
+        stream.write(settings)
+    print(".env.db를 생성했습니다. 비밀번호는 출력하지 않습니다.")
+'@ | python -
+```
+
+Docker Desktop의 Linux 컨테이너 엔진을 실행한 상태에서 아래 명령을 사용합니다. `docker` 명령을 찾지 못하면 새 PowerShell 창에서 실행하세요.
+
+```powershell
+# 설정 확인: 비밀번호를 출력하지 않는 quiet 모드
+docker compose --env-file .env.db config --quiet
+
+# 시작 및 Healthcheck 대기
+docker compose --env-file .env.db up -d --wait --wait-timeout 120 postgres
+
+# 상태와 공개된 로컬 포트 확인
+docker compose --env-file .env.db ps
+docker compose --env-file .env.db port postgres 5432
+```
+
+`--env-file .env.db`는 Compose의 변수 치환에 사용할 파일을 지정합니다. 컨테이너에 전달하는 환경 변수는 `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` 세 개로 명시합니다. 서비스의 `env_file:`로 AI용 파일을 통째로 주입하지 않으며, `GEMINI_API_KEY`나 `GROQ_API_KEY`는 DB 컨테이너에 전달하지 않습니다. 운영체제의 `POSTGRES_*` 환경 변수가 있으면 파일 값보다 우선하므로 접속 설정을 바꿀 때 확인하세요.
+
+비밀번호가 포함될 수 있는 `docker compose config` 전체 출력이나 전체 `docker inspect` 결과를 공유하지 마세요. 설정 확인은 위의 `--quiet` 옵션을 사용합니다.
+
+### DB 접속
+
+호스트에 별도 PostgreSQL 클라이언트를 설치하지 않아도 컨테이너의 `psql`을 실행할 수 있습니다. 설정한 사용자와 DB를 컨테이너 환경 변수에서 읽습니다.
+
+```powershell
+docker compose --env-file .env.db exec postgres sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+`psql` 안에서 `SELECT current_database(), current_user;` 또는 `SELECT version();`로 연결을 확인하고 `\q`로 종료합니다.
+
+호스트의 `psql` 또는 GUI DB 클라이언트에서는 `127.0.0.1:5432`, DB `multi_ai_studio`, 사용자 `studio`로 접속합니다. 비밀번호는 로컬 `.env.db`의 `POSTGRES_PASSWORD`를 사용합니다. 포트·사용자·DB 설정을 바꿨다면 실제 설정값을 사용하세요.
+
+```powershell
+psql -h 127.0.0.1 -p 5432 -U studio -d multi_ai_studio -W
+```
+
+### 중지·재시작과 데이터 보존
+
+```powershell
+# 컨테이너만 중지
+docker compose --env-file .env.db stop postgres
+
+# 다시 시작하고 준비 상태 확인
+docker compose --env-file .env.db up -d --wait postgres
+
+# 컨테이너와 Compose 네트워크 제거, Named Volume과 데이터는 유지
+docker compose --env-file .env.db down
+```
+
+`down` 뒤에도 `up`으로 기존 데이터를 다시 사용할 수 있습니다. `down -v` 또는 볼륨 삭제는 데이터를 제거하므로 일반 중지 명령에 사용하지 않습니다. DB 비밀번호·사용자·DB 이름은 최초 빈 볼륨 초기화 때 적용되며, 이미 초기화된 볼륨에서는 환경 변수 수정만으로 기존 계정이나 데이터가 바뀌지 않습니다. 포트 충돌 시에는 `POSTGRES_PORT`를 다른 로컬 포트로 설정할 수 있으며 바인딩 주소는 127.0.0.1로 유지됩니다.
 
 ## Mock AI 실행
 
@@ -205,6 +295,8 @@ python -m unittest discover -s tests -v
 
 | 파일 또는 디렉터리 | 역할 |
 | --- | --- |
+| `compose.yaml` | PostgreSQL 16, 로컬 포트 바인딩, Named Volume, Healthcheck |
+| `.env.db` | 로컬 DB 전용 설정과 비밀번호. Git 제외, AI 키 없음 |
 | `environment.yml` | Python 3.12 Conda 환경과 기본 패키지 정의 |
 | `requirements.txt` | `httpx`, `python-dotenv` 런타임 의존성 |
 | `pyproject.toml` | 패키지 정보, Python 버전 조건, setuptools 빌드 설정 |
@@ -250,4 +342,4 @@ python -m unittest discover -s tests -v
 
 Gemini 연결은 Google 공식 [모델 문서](https://aistudio.google.com/docs/models/gemini-3.1-flash-lite), [generateContent REST 규격](https://aistudio.google.com/api-reference/generate-content/generate-content), [API 키 문서](https://aistudio.google.com/docs/api-key), [오류 코드 문서](https://aistudio.google.com/docs/api-errors)를 참고했습니다. Groq 연결은 공식 [Quickstart](https://console.groq.com/docs/quickstart), [모델 문서](https://console.groq.com/docs/model/openai/gpt-oss-120b), [오류 문서](https://console.groq.com/docs/errors)도 참고했습니다. 두 API 모두 SDK 대신 `httpx`로 구현해 요청 형식과 재시도·전환 여부를 직접 제어합니다.
 
-현재 Provider와 저장소 인터페이스는 동기 방식입니다. FastAPI를 연결할 때는 비동기 어댑터로 전환하거나 작업을 스레드풀로 분리해 요청 처리 루프를 막지 않도록 해야 합니다. PostgreSQL 저장소, 컨테이너 이미지와 Kubernetes 배포 구성은 실제 연동 단계에서 추가합니다. 세부 방향은 [아키텍처 문서](docs/architecture.md)에 정리했습니다.
+현재 Provider와 저장소 인터페이스는 동기 방식입니다. FastAPI를 연결할 때는 비동기 어댑터로 전환하거나 작업을 스레드풀로 분리해 요청 처리 루프를 막지 않도록 해야 합니다. PostgreSQL 서버는 Compose로 실행하며, 애플리케이션의 PostgreSQL 저장소 연동·컨테이너 이미지와 Kubernetes 배포 구성은 다음 단계에서 추가합니다. 세부 방향은 [아키텍처 문서](docs/architecture.md)에 정리했습니다.
