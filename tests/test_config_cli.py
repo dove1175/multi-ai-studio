@@ -39,6 +39,12 @@ class SettingsTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # Preserve the original tests while isolating any local secrets/settings.
+        dotenv_patch = patch("multi_ai_studio.config.dotenv_values", return_value={})
+        dotenv_patch.start()
+        self.addCleanup(dotenv_patch.stop)
+
     def test_demo_runs_without_api_keys_or_network(self) -> None:
         output = io.StringIO()
         errors = io.StringIO()

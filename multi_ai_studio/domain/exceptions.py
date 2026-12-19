@@ -27,3 +27,19 @@ class ConversationConflictError(StudioError):
 
 class ProviderResponseError(StudioError):
     """A provider failed or returned an invalid response."""
+
+
+class ProviderRateLimitError(ProviderResponseError):
+    """The selected provider rejected a request because quota was exhausted."""
+
+
+class ProviderAuthenticationError(ProviderResponseError):
+    """The selected provider rejected the credentials or project permissions."""
+
+
+class ProviderTimeoutError(ProviderResponseError):
+    """The selected provider exceeded a configured or server-side deadline."""
+
+
+class ProviderConnectionError(ProviderResponseError):
+    """The selected provider could not be reached."""

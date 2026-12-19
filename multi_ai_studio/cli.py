@@ -21,7 +21,7 @@ def _positive_integer(value: str) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Mock AI 두 개가 문맥을 공유하는 CLI 데모")
+    parser = argparse.ArgumentParser(description="Mock 또는 Gemini 에이전트 두 개가 문맥을 공유하는 CLI 데모")
     parser.add_argument("--prompt", default="클라우드 엔지니어 포트폴리오 구조를 제안해 줘")
     parser.add_argument("--rounds", type=_positive_integer, default=1)
     args = parser.parse_args(argv)

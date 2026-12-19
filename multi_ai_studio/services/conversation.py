@@ -72,6 +72,9 @@ class ConversationService:
                 pending.append(
                     Message(role=Role.ASSISTANT, content=response.content, agent_id=agent.agent_id)
                 )
+            except ProviderResponseError:
+                # Adapters expose only sanitized application errors, retaining their type.
+                raise
             except Exception:
                 # Do not expose credentials, raw request data, or vendor errors.
                 # No message is persisted until every agent has succeeded.

@@ -8,7 +8,10 @@ version = "0.1.0"
 description = "A modular, mock-first multi-agent AI portfolio platform"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "httpx>=0.28.1,<0.29",
+    "python-dotenv>=1.0.1,<2",
+]
 
 [project.scripts]
 multi-ai-studio = "multi_ai_studio.cli:main"
