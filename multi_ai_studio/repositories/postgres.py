@@ -14,7 +14,7 @@ from multi_ai_studio.domain.exceptions import (
     StorageConnectionError,
     StorageTransactionError,
 )
-from multi_ai_studio.domain.models import Conversation, Message, Role
+from multi_ai_studio.domain.models import Conversation, ConversationSummary, Message, Role
 
 
 class PostgresConversationRepository:
@@ -61,6 +61,27 @@ class PostgresConversationRepository:
             ).fetchone()["version"]
             if version != 1:
                 raise StorageTransactionError("지원하지 않는 DB 스키마 버전입니다.")
+
+    def check_connection(self) -> None:
+        with self._transaction() as connection:
+            connection.execute("SELECT 1")
+
+    def list_conversations(
+        self, *, limit: int = 20, offset: int = 0,
+    ) -> tuple[ConversationSummary, ...]:
+        if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or offset < 0:
+            raise ValueError("Invalid conversation pagination.")
+        with self._transaction() as connection:
+            rows = connection.execute(
+                sql.SQL(
+                    "SELECT c.conversation_id, c.version, c.created_at, "
+                    "(SELECT count(*) FROM {schema}.messages m "
+                    " WHERE m.conversation_id = c.conversation_id) AS message_count "
+                    "FROM {schema}.conversations c "
+                    "ORDER BY c.created_at DESC, c.conversation_id ASC LIMIT %s OFFSET %s"
+                ).format(schema=self._schema), (limit, offset),
+            ).fetchall()
+            return tuple(ConversationSummary(**row) for row in rows)
 
     def create(self) -> Conversation:
         conversation = Conversation()

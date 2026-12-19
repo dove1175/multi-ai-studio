@@ -4,6 +4,7 @@ from typing import Protocol
 
 from multi_ai_studio.domain.models import (
     Conversation,
+    ConversationSummary,
     GenerationRequest,
     GenerationResult,
     Message,
@@ -23,6 +24,14 @@ class AIProvider(Protocol):
 
 
 class ConversationRepository(Protocol):
+    def check_connection(self) -> None:
+        ...
+
+    def list_conversations(
+        self, *, limit: int = 20, offset: int = 0,
+    ) -> tuple[ConversationSummary, ...]:
+        ...
+
     def create(self) -> Conversation:
         ...
 

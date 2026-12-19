@@ -12,10 +12,14 @@ dependencies = [
     "httpx>=0.28.1,<0.29",
     "python-dotenv>=1.0.1,<2",
     "psycopg[binary]>=3.2.3,<3.4",
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.34,<1",
+    "pydantic>=2.10,<3",
 ]
 
 [project.scripts]
 multi-ai-studio = "multi_ai_studio.cli:main"
+multi-ai-studio-api = "multi_ai_studio.api.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

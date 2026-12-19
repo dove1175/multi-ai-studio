@@ -1,0 +1,84 @@
+"""Translate application failures without reflecting secrets or raw vendor errors."""
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
+
+from multi_ai_studio.domain.exceptions import (
+    ConversationConflictError, ConversationNotFoundError,
+    ProviderAuthenticationError, ProviderConnectionError, ProviderNotAllowedError,
+    ProviderNotFoundError, ProviderOutputLimitError, ProviderRateLimitError,
+    ProviderResponseError, ProviderTimeoutError, StorageConnectionError,
+    StorageTransactionError, StudioError,
+)
+
+
+class ProviderConfigurationError(Exception):
+    """The selected provider cannot be configured using the server's settings."""
+
+
+def error_response(status: int, code: str, message: str, details=None) -> JSONResponse:
+    error = {"code": code, "message": message}
+    if details is not None:
+        error["details"] = details
+    return JSONResponse(status_code=status, content={"error": error})
+
+
+def register_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError):
+        allowed = {
+            "body", "query", "path", "prompt", "provider", "planner_provider",
+            "reviewer_provider", "mode", "conversation_id", "limit", "offset",
+        }
+        details = [{
+            "location": [part if isinstance(part, int) or part in allowed else "unknown"
+                         for part in issue["loc"]],
+            "type": issue["type"],
+        } for issue in exc.errors()]
+        return error_response(422, "validation_error", "요청 데이터 형식을 확인하세요.", details)
+
+    @app.exception_handler(ProviderConfigurationError)
+    async def configuration_error(request: Request, exc: ProviderConfigurationError):
+        return error_response(
+            503, "provider_configuration_error", "선택한 AI Provider의 서버 설정을 확인하세요."
+        )
+
+    @app.exception_handler(StudioError)
+    async def application_error(request: Request, exc: StudioError):
+        cases = (
+            (ConversationNotFoundError, 404, "conversation_not_found", "대화를 찾을 수 없습니다."),
+            (ConversationConflictError, 409, "conversation_conflict",
+             "대화가 변경되었습니다. 기록을 확인한 뒤 직접 다시 요청하세요."),
+            (ProviderRateLimitError, 429, "provider_rate_limit",
+             "AI 호출 한도를 초과했습니다. 한도 복구 후 직접 다시 요청하세요."),
+            (ProviderTimeoutError, 504, "provider_timeout", "AI 요청 시간이 초과되었습니다."),
+            (ProviderAuthenticationError, 502, "provider_authentication_error",
+             "AI Provider 인증 또는 권한을 확인하세요."),
+            (ProviderConnectionError, 502, "provider_connection_error", "AI Provider 연결에 실패했습니다."),
+            (ProviderOutputLimitError, 502, "provider_output_limit",
+             "토큰 한도로 응답 본문이 생성되지 않았습니다. 서버 출력 한도를 확인하세요."),
+            (ProviderNotAllowedError, 503, "provider_not_allowed", "허용된 AI 모델 설정을 확인하세요."),
+            (ProviderNotFoundError, 503, "provider_not_found", "AI Provider 설정을 확인하세요."),
+            (ProviderResponseError, 502, "provider_response_error", "사용 가능한 AI 응답을 받지 못했습니다."),
+            (StorageConnectionError, 503, "storage_unavailable", "저장소 연결 상태를 확인하세요."),
+            (StorageTransactionError, 503, "storage_transaction_error",
+             "저장소 작업에 실패했습니다. 기록을 확인한 뒤 직접 다시 요청하세요."),
+        )
+        for error_type, status, code, message in cases:
+            if isinstance(exc, error_type):
+                return error_response(status, code, message)
+        return error_response(500, "internal_error", "서버 요청 처리에 실패했습니다.")
+
+    @app.exception_handler(ValueError)
+    async def invalid_value(request: Request, exc: ValueError):
+        return error_response(400, "invalid_request", "요청 값을 확인하세요.")
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, exc: HTTPException):
+        if exc.status_code == 404:
+            return error_response(404, "route_not_found", "API 경로를 찾을 수 없습니다.")
+        if exc.status_code == 405:
+            return error_response(405, "method_not_allowed", "지원하지 않는 HTTP 메서드입니다.")
+        return error_response(exc.status_code, "http_error", "HTTP 요청을 처리하지 못했습니다.")

@@ -26,9 +26,12 @@ class Settings:
     gemini_max_output_tokens: int = 2048
     groq_max_completion_tokens: int = 2048
     storage_id: str = "memory"
+    api_port: int = 8000
     require_provider_keys: InitVar[bool] = True
 
     def __post_init__(self, require_provider_keys: bool) -> None:
+        if type(self.api_port) is not int or not 1 <= self.api_port <= 65535:
+            raise ValueError("STUDIO_API_PORT must be an integer from 1 to 65535.")
         if self.storage_id not in ("memory", "postgres"):
             raise ValueError("STUDIO_STORAGE must be memory or postgres.")
         if not isinstance(self.provider_id, str) or not self.provider_id.strip():
@@ -111,6 +114,10 @@ class Settings:
                 limits[setting] = int(values.get(setting, "2048"))
             except (TypeError, ValueError):
                 raise ValueError(f"{setting} must be an integer from 1 to 65536.") from None
+        try:
+            api_port = int(values.get("STUDIO_API_PORT", "8000"))
+        except (TypeError, ValueError):
+            raise ValueError("STUDIO_API_PORT must be an integer from 1 to 65535.") from None
         timeouts: dict[str, float] = {}
         for prefix in ("GEMINI", "GROQ"):
             try:
@@ -133,5 +140,6 @@ class Settings:
             gemini_max_output_tokens=limits["GEMINI_MAX_OUTPUT_TOKENS"],
             groq_max_completion_tokens=limits["GROQ_MAX_COMPLETION_TOKENS"],
             storage_id=values.get("STUDIO_STORAGE", "memory"),
+            api_port=api_port,
             require_provider_keys=require_provider_keys,
         )

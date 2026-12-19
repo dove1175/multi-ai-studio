@@ -7,13 +7,31 @@ from multi_ai_studio.domain.exceptions import (
     ConversationConflictError,
     ConversationNotFoundError,
 )
-from multi_ai_studio.domain.models import Conversation, Message
+from multi_ai_studio.domain.models import Conversation, ConversationSummary, Message
 
 
 class InMemoryConversationRepository:
     def __init__(self) -> None:
         self._conversations: dict[str, Conversation] = {}
         self._lock = RLock()
+
+    def check_connection(self) -> None:
+        return None
+
+    def list_conversations(
+        self, *, limit: int = 20, offset: int = 0,
+    ) -> tuple[ConversationSummary, ...]:
+        if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or offset < 0:
+            raise ValueError("Invalid conversation pagination.")
+        with self._lock:
+            conversations = sorted(
+                self._conversations.values(),
+                key=lambda item: (-item.created_at.timestamp(), item.conversation_id),
+            )[offset:offset + limit]
+            return tuple(
+                ConversationSummary(item.conversation_id, item.version, item.created_at, len(item.messages))
+                for item in conversations
+            )
 
     def create(self) -> Conversation:
         conversation = Conversation()

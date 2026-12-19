@@ -1,0 +1,42 @@
+"""FastAPI app factory; importing the module never opens DB or AI connections."""
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from starlette.concurrency import run_in_threadpool
+
+from multi_ai_studio.api.errors import register_error_handlers
+from multi_ai_studio.api.middleware import LocalOnlyMiddleware
+from multi_ai_studio.api.routes import router
+from multi_ai_studio.bootstrap import build_repository
+from multi_ai_studio.config import Settings
+from multi_ai_studio.domain.ports import ConversationRepository
+
+
+def create_app(
+    settings: Settings | None = None, repository: ConversationRepository | None = None,
+) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        selected = settings if settings is not None else Settings.from_env(
+            require_provider_keys=False
+        )
+        application.state.settings = selected
+        application.state.repository = (
+            repository if repository is not None
+            else await run_in_threadpool(build_repository, selected)
+        )
+        yield
+
+    application = FastAPI(
+        title="Multi AI Studio 로컬 API", version="0.1.0", debug=False,
+        description="로컬 개발용 멀티 AI 협업 및 대화 기록 API. 인증 정보는 서버에서만 관리합니다.",
+        lifespan=lifespan, docs_url="/docs", redoc_url=None,
+    )
+    register_error_handlers(application)
+    application.add_middleware(LocalOnlyMiddleware)
+    application.include_router(router)
+    return application
+
+
+app = create_app()

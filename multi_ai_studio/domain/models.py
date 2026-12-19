@@ -167,6 +167,14 @@ class Conversation:
 
 
 @dataclass(frozen=True, slots=True)
+class ConversationSummary:
+    conversation_id: str
+    version: int
+    created_at: datetime
+    message_count: int
+
+
+@dataclass(frozen=True, slots=True)
 class TurnResult:
     conversation_id: str
     messages: tuple[Message, ...]

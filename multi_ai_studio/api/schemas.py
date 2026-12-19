@@ -1,0 +1,100 @@
+"""Public HTTP models deliberately exclude credentials and internal settings."""
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+ProviderName = Literal["mock", "gemini", "groq"]
+
+
+class PublicModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True, extra="forbid")
+
+
+class CreateConversationRequest(PublicModel):
+    pass
+
+
+class TurnRequest(PublicModel):
+    prompt: str = Field(min_length=1, max_length=16000, strict=True)
+    provider: ProviderName | None = None
+    planner_provider: ProviderName | None = None
+    reviewer_provider: ProviderName | None = None
+    mode: Literal["collaboration", "single"] = "collaboration"
+
+    @field_validator("prompt")
+    @classmethod
+    def reject_blank_prompt(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("prompt must not be blank.")
+        return value
+
+    @model_validator(mode="after")
+    def check_single_selection(self) -> "TurnRequest":
+        if self.mode == "single" and self.reviewer_provider is not None:
+            raise ValueError("single mode does not use a reviewer.")
+        return self
+
+
+class MessageResponse(PublicModel):
+    message_id: str
+    role: str
+    content: str
+    agent_id: str | None
+    provider_id: str | None
+    model_name: str | None
+    created_at: datetime
+    finish_reason: str | None
+    output_token_limit: int | None
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    reasoning_tokens: int | None
+    is_truncated: bool
+
+
+class ConversationResponse(PublicModel):
+    conversation_id: str
+    version: int
+    created_at: datetime
+    messages: list[MessageResponse]
+
+
+class ConversationSummaryResponse(PublicModel):
+    conversation_id: str
+    version: int
+    created_at: datetime
+    message_count: int
+
+
+class ConversationPageResponse(PublicModel):
+    items: list[ConversationSummaryResponse]
+    limit: int
+    offset: int
+
+
+class TurnResponse(PublicModel):
+    conversation_id: str
+    version: int
+    messages: list[MessageResponse]
+    warnings: list[str]
+
+
+class HealthResponse(PublicModel):
+    status: Literal["ok"]
+    storage: Literal["memory", "postgres"]
+
+
+class ValidationIssue(PublicModel):
+    location: list[str | int]
+    type: str
+
+
+class ErrorDetail(PublicModel):
+    code: str
+    message: str
+    details: list[ValidationIssue] | None = None
+
+
+class ErrorResponse(PublicModel):
+    error: ErrorDetail

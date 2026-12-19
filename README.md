@@ -1,10 +1,11 @@
 # multi-ai-studio
 
-클라우드 엔지니어 취업 포트폴리오를 위한 멀티 AI 에이전트 플랫폼의 초기 구현입니다. 기본값은 외부 통신이나 API 키가 필요 없는 Mock AI이며, 설정을 바꾸면 Gemini와 Groq API를 에이전트별로 선택해 서로 다른 모델을 순서대로 실행할 수 있습니다. Provider와 대화 저장소를 인터페이스로 분리하고 PostgreSQL 영구 저장을 구현해 이후 FastAPI를 연결할 수 있도록 구성했습니다.
+클라우드 엔지니어 취업 포트폴리오를 위한 멀티 AI 에이전트 플랫폼의 초기 구현입니다. 기본값은 외부 통신이나 API 키가 필요 없는 Mock AI이며, 설정을 바꾸면 Gemini와 Groq API를 에이전트별로 선택해 서로 다른 모델을 순서대로 실행할 수 있습니다. Provider와 대화 저장소를 인터페이스로 분리하고 PostgreSQL 영구 저장 및 FastAPI 백엔드를 구현했습니다. CLI와 API가 같은 대화 서비스를 재사용합니다.
 
 ## 현재 범위
 
 - Python 3.12와 Conda 환경을 사용합니다.
+- 기존 CLI와 FastAPI/Uvicorn 로컬 서버, Swagger 문서를 제공합니다.
 - 기본 에이전트는 `planner`와 `reviewer`이며, 뒤에서 실행되는 에이전트는 앞선 응답을 문맥으로 받습니다.
 - `STUDIO_STORAGE=memory|postgres`로 저장소를 선택하고, 저장된 대화 ID로 이어가거나 기록만 조회할 수 있습니다.
 - Mock, Gemini, Groq Provider를 제공합니다. 무료 등급 지원을 확인한 `gemini-3.1-flash-lite`와 `openai/gpt-oss-120b`만 허용합니다.
@@ -31,7 +32,7 @@ python --version
 python -m pip install -r requirements.txt
 ```
 
-Python 버전은 `3.12.x`여야 합니다. `requirements.txt`와 `pyproject.toml`에는 같은 런타임 의존성(`httpx`, `python-dotenv`, `psycopg[binary]`)을 선언합니다. Groq도 기존 `httpx`로 공식 REST API를 호출하므로 별도 SDK나 자동 재시도 라이브러리는 추가하지 않습니다. Conda 환경에는 Python과 `pip`, 패키지 빌드용 `setuptools`를 명시합니다. `conda`를 찾을 수 없다는 오류가 나오면 Miniconda Prompt에서 프로젝트 폴더로 이동한 후 실행합니다.
+Python 버전은 `3.12.x`여야 합니다. `requirements.txt`와 `pyproject.toml`에는 같은 런타임 의존성(`httpx`, `python-dotenv`, `psycopg[binary]`, `fastapi`, `uvicorn`, `pydantic`)을 선언합니다. Groq도 기존 `httpx`로 공식 REST API를 호출하므로 별도 SDK나 자동 재시도 라이브러리는 추가하지 않습니다. Conda 환경에는 Python과 `pip`, 패키지 빌드용 `setuptools`를 명시합니다. `conda`를 찾을 수 없다는 오류가 나오면 Miniconda Prompt에서 프로젝트 폴더로 이동한 후 실행합니다.
 
 설정 파일이 바뀌어 기존 환경을 갱신해야 할 때만 다음 명령을 사용합니다.
 
@@ -40,6 +41,101 @@ conda env update -f environment.yml
 ```
 
 패키지는 프로젝트 루트에 있으므로 아래 명령은 별도 패키지 설치 없이 실행됩니다. 다른 작업 폴더에서도 import하려면 활성화된 Conda 환경에서 `python -m pip install -e .`로 설치할 수 있습니다.
+
+## FastAPI 로컬 서버 실행 — Git Bash
+
+기존 CLI와 같은 서비스·저장소를 사용하는 백엔드입니다. 프런트엔드는 포함하지 않습니다. 아래 명령은 Git Bash 기준이며 기존 `.env`와 `.env.db`를 수정하지 않습니다.
+
+```bash
+cd /c/Users/KSG/Desktop/portfolio-project/multi-ai-studio
+
+# Git Bash에서 conda activate가 초기화되지 않은 경우
+source "$HOME/miniconda3/etc/profile.d/conda.sh"
+conda activate multi-ai-studio
+python -m pip install -r requirements.txt
+
+# 기존 로컬 DB 준비
+docker compose --env-file .env.db up -d --wait postgres
+
+export STUDIO_STORAGE=postgres
+export STUDIO_PROVIDER=mock
+export STUDIO_PLANNER_PROVIDER=mock
+export STUDIO_REVIEWER_PROVIDER=mock
+python -m multi_ai_studio.api
+```
+
+서버 실행 후 [상태 확인](http://127.0.0.1:8000/health), [Swagger 문서](http://127.0.0.1:8000/docs), [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)을 사용할 수 있습니다. 중지는 실행 터미널에서 `Ctrl+C`입니다. 포트를 바꾸려면 실행 전에 `export STUDIO_API_PORT=8001`처럼 설정합니다. `STUDIO_STORAGE=memory`도 지원하며 같은 서버의 요청들은 하나의 메모리 저장소를 공유하지만 서버를 종료하면 사라집니다.
+
+진입점은 Uvicorn을 `127.0.0.1`, 단일 worker, `proxy_headers=False`로 실행합니다. 앱에서도 loopback 클라이언트와 로컬 Host를 검사하며 다른 Origin의 브라우저 요청을 거부합니다. 임의의 호스트 바인딩·프록시 신뢰·CORS 허용 설정은 제공하지 않습니다. 로컬 개발용 API이며 외부 배포·공유 인증·프런트엔드는 이번 범위에 포함하지 않습니다.
+
+### API 목록
+
+| 메서드와 경로 | 동작 |
+| --- | --- |
+| `GET /health` | 저장소 연결까지 확인. 정상 200, DB 연결 실패 503 |
+| `POST /conversations` | 빈 대화방 생성. 본문 생략 또는 `{}`, 성공 201 |
+| `GET /conversations?limit=20&offset=0` | 생성 시각 내림차순의 대화 목록과 메시지 개수. 최대 limit 100 |
+| `GET /conversations/{conversation_id}` | 전체 질문·답변과 Provider·모델·토큰·UTC 시각 조회 |
+| `POST /conversations/{conversation_id}/messages` | 새 질문 실행 또는 기존 대화의 문맥으로 이어가기 |
+| `GET /docs`, `GET /openapi.json` | Swagger와 API 규격 |
+
+대화방은 UUID로 식별합니다. 목록은 본문을 제외한 요약이며 `items`, `limit`, `offset`을 반환합니다. 실행 응답에는 이번 AI 답변들, 대화 ID·버전, 잘림 경고가 포함됩니다. 질문을 포함한 전체 기록은 대화 조회 API에서 확인합니다.
+
+두 번째 Git Bash 터미널에서 실제 AI API를 호출하지 않는 Mock 검증을 할 수 있습니다.
+
+```bash
+base=http://127.0.0.1:8000
+curl -fsS "$base/health"
+
+conversation_id=$(curl -fsS -X POST "$base/conversations" \
+  | python -c 'import json,sys; print(json.load(sys.stdin)["conversation_id"])')
+
+curl -fsS -X POST "$base/conversations/$conversation_id/messages" \
+  -H 'Content-Type: application/json' \
+  -d '{"prompt":"클라우드 포트폴리오 계획을 제안하고 검토해 줘","provider":"mock"}'
+
+curl -fsS -X POST "$base/conversations/$conversation_id/messages" \
+  -H 'Content-Type: application/json' \
+  -d '{"prompt":"이전 계획을 이어서 개선해 줘","provider":"mock"}'
+
+curl -fsS "$base/conversations/$conversation_id"
+curl -fsS "$base/conversations?limit=20&offset=0"
+```
+
+### 요청별 Provider 선택
+
+질문 본문의 `provider`, `planner_provider`, `reviewer_provider`는 `mock|gemini|groq` 중 하나입니다. 선택 우선순위는 **요청의 개별 Provider → 요청의 provider → 서버의 개별 환경 설정 → 서버의 STUDIO_PROVIDER**입니다. 요청 설정은 해당 실행에만 적용하며 서버 전역 설정이나 기존 메시지의 출처를 변경하지 않습니다.
+
+```json
+{
+  "prompt": "앞선 대화를 바탕으로 계획을 제안하고 검토해 줘",
+  "planner_provider": "gemini",
+  "reviewer_provider": "groq",
+  "mode": "collaboration"
+}
+```
+
+위 예시는 실제 API 사용을 원하는 사용자가 직접 실행하는 설정입니다. 키는 서버의 기존 환경 설정에서만 읽고 HTTP 요청에 넣지 않습니다. 요청 본문에 키·비밀번호·모델명·임의 추가 필드를 보내면 422로 거부합니다. 모델은 기존 무료 등급 허용 목록을 유지하며 유료 모델 전환이나 자동 재시도를 하지 않습니다.
+
+기본 `mode=collaboration`은 Planner → Reviewer를 실행합니다. `mode=single`은 Planner 하나만 실행하며 사용하지 않는 Reviewer의 API 키는 요구하지 않습니다. single에 `reviewer_provider`를 함께 보내면 422입니다. 서버 기동·대화 생성·목록·기록 조회는 AI Provider를 호출하지 않습니다.
+
+요청은 최대 16,000자의 비어 있지 않은 prompt를 검증합니다. 검증 오류는 원본 입력값을 반사하지 않는 422 응답으로 처리합니다. API 응답과 OpenAPI 모델에는 설정 객체·API 키·DB 비밀번호·접속 문자열을 포함하지 않습니다.
+
+| HTTP 상태 | 의미 |
+| --- | --- |
+| 400 / 403 / 422 | 잘못된 Host·값, 로컬 접근 제한, 요청 검증 오류 |
+| 404 | 없는 대화 또는 API 경로 |
+| 409 | 다른 요청이 먼저 대화를 변경한 버전 충돌 |
+| 429 | AI Provider 호출 한도 초과 |
+| 502 / 504 | AI 인증·연결·응답 오류 또는 타임아웃 |
+| 503 | 선택한 Provider의 서버 설정 또는 DB 연결·트랜잭션 오류 |
+| 500 | 원본 예외를 숨긴 내부 오류 |
+
+오류 형태는 `{"error":{"code":"...","message":"..."}}`이며 검증 오류에는 안전한 필드 위치·오류 종류를 추가합니다. AI·DB의 원본 오류나 요청 원문을 출력하지 않습니다. 일부 본문이 있는 토큰 잘림은 기존처럼 200과 `is_truncated=true`, `warnings`로 표시하며 자동 이어 쓰기를 하지 않습니다.
+
+PostgreSQL 모드에서 API와 CLI는 동일한 DB와 스키마를 사용합니다. API에서 만든 ID를 기존 CLI의 `--conversation-id`·`--show-history`로 조회하거나 이어갈 수 있으며, 서버 재실행 후에도 같은 ID가 유지됩니다.
+
+구현은 [FastAPI 동기 처리 문서](https://fastapi.tiangolo.com/async/), [TestClient 문서](https://fastapi.tiangolo.com/reference/testclient/), [Uvicorn 설정](https://uvicorn.dev/settings/)을 참고했습니다.
 
 ## 로컬 PostgreSQL 16 실행 환경
 
@@ -208,6 +304,7 @@ Windows 터미널이나 로그에서 한글이 깨지면 `python -X utf8 -m mult
 | --- | --- | --- |
 | `STUDIO_PROVIDER` | `mock` | 전역 기본값: `mock`, `gemini`, `groq` |
 | `STUDIO_STORAGE` | `memory` | `memory` 또는 `postgres`. DB 접속은 기존 `.env.db` 사용 |
+| `STUDIO_API_PORT` | `8000` | 로컬 FastAPI 포트. 호스트는 127.0.0.1로 고정 |
 | `STUDIO_PLANNER_PROVIDER` | 미지정 | Planner Provider. 미지정·빈 값이면 전역 값 사용 |
 | `STUDIO_REVIEWER_PROVIDER` | 미지정 | Reviewer Provider. 미지정·빈 값이면 전역 값 사용 |
 | `STUDIO_MAX_HISTORY_MESSAGES` | `50` | AI 요청에 포함할 이전 대화 메시지의 최대 개수 |
@@ -359,7 +456,9 @@ python -m unittest discover -s tests -v
 Remove-Item Env:STUDIO_RUN_POSTGRES_TESTS
 ```
 
-통합 테스트는 새 UUID가 붙은 `studio_test_*` 스키마를 독점 생성하고, 그 테스트에서 만든 스키마만 종료 시 정리합니다. 기존 스키마와 데이터를 비우거나 삭제하지 않습니다. 모든 메시지 필드의 복원, 별도 CLI 프로세스 재실행, 복원 문맥의 다른 모델 전달(모의 HTTP), 동시 버전 충돌, 배치 저장 중 실제 DB 오류의 전체 롤백을 검증합니다.
+FastAPI 테스트는 loopback TestClient로 대화 생성·목록·협업·이어가기·단일 모델·요청 검증·오류 비노출·로컬 접근 제한을 확인합니다. Gemini·Groq 선택도 모의 HTTP로 검증하며 실제 AI API는 호출하지 않습니다. FastAPI/PostgreSQL 통합 테스트는 앱 재생성 뒤 저장 기록 복원과 목록 조회를 확인합니다.
+
+통합 테스트는 새 UUID가 붙은 `studio_test_*` 또는 `studio_api_test_*` 스키마를 독점 생성하고, 그 테스트에서 만든 스키마만 종료 시 정리합니다. 기존 스키마와 데이터를 비우거나 삭제하지 않습니다. 모든 메시지 필드의 복원, 별도 CLI 프로세스 재실행, 복원 문맥의 다른 모델 전달(모의 HTTP), 동시 버전 충돌, 배치 저장 중 실제 DB 오류의 전체 롤백을 검증합니다.
 
 ## 파일별 역할
 
@@ -368,14 +467,20 @@ Remove-Item Env:STUDIO_RUN_POSTGRES_TESTS
 | `compose.yaml` | PostgreSQL 16, 로컬 포트 바인딩, Named Volume, Healthcheck |
 | `.env.db` | 로컬 DB 전용 설정과 비밀번호. Git 제외, AI 키 없음 |
 | `environment.yml` | Python 3.12 Conda 환경과 기본 패키지 정의 |
-| `requirements.txt` | `httpx`, `python-dotenv`, `psycopg[binary]` 런타임 의존성 |
+| `requirements.txt` | AI HTTP·환경 설정·PostgreSQL·FastAPI·Uvicorn 런타임 의존성 |
 | `pyproject.toml` | 패키지 정보, Python 버전 조건, setuptools 빌드 설정 |
 | `.env.example` | 비밀값 없는 환경 변수 템플릿 |
 | `.gitignore` | 실제 환경 파일, Python 캐시와 빌드 생성물의 Git 포함 방지 |
 | `.dockerignore` | 향후 컨테이너 빌드 문맥에서 비밀값과 불필요한 파일 제외 |
 | `multi_ai_studio/__init__.py` | 패키지 설명과 버전 정의 |
 | `multi_ai_studio/__main__.py` | `python -m multi_ai_studio` 실행 진입점 |
-| `multi_ai_studio/cli.py` | 새 대화·기존 ID 이어가기·기록 조회·스키마 초기화 |
+| `multi_ai_studio/cli.py` | 기존 CLI: 새 대화·ID 이어가기·기록 조회·스키마 초기화 |
+| `multi_ai_studio/api/app.py` | 앱 팩터리와 시작 시 저장소 공유 |
+| `multi_ai_studio/api/routes.py` | 상태·대화 생성/목록/기록·AI 실행 API |
+| `multi_ai_studio/api/schemas.py` | 비밀값 없는 공개 요청·응답 모델 |
+| `multi_ai_studio/api/errors.py` | 원본 정보 없는 안전한 API 오류 변환 |
+| `multi_ai_studio/api/middleware.py` | loopback·Host·Origin 검사와 내부 예외 비노출 |
+| `multi_ai_studio/api/__main__.py` | 127.0.0.1 고정 Uvicorn 서버 진입점 |
 | `multi_ai_studio/config.py` | AI 설정·저장소 선택과 `.env` 읽기 |
 | `multi_ai_studio/database/config.py` | 기존 `.env.db` 읽기, 접속 검증, 비밀번호 비노출 |
 | `multi_ai_studio/bootstrap.py` | 에이전트별 Provider 선택, 필요한 어댑터·저장소·서비스 조립 |
@@ -401,6 +506,8 @@ Remove-Item Env:STUDIO_RUN_POSTGRES_TESTS
 | `tests/test_output_limits.py` | 출력 한도·종료 사유·잘림 경고·사용량·부분 응답 전달·재호출 금지 테스트 |
 | `tests/test_storage_config.py` | 저장소 선택·접속 설정·오류 비노출·기록 조회 테스트 |
 | `tests/test_postgres_integration.py` | 실제 DB 저장·프로세스 재실행·문맥 복원·충돌·롤백 테스트 |
+| `tests/test_api.py` | Mock·모의 AI HTTP를 이용한 API와 로컬 접근·오류 검증 |
+| `tests/test_api_postgres.py` | 실제 PostgreSQL의 API 기록 저장·앱 재생성·목록·연결 오류 검증 |
 | `tests/fakes.py` | 요청을 기록하거나 실패를 재현하는 테스트용 Provider |
 | 하위 패키지의 `__init__.py` | 패키지 경계와 모듈 설명 정의 |
 | `docs/architecture.md` | 의존성 경계, 저장 동작과 향후 확장 방향 |
@@ -417,4 +524,4 @@ Remove-Item Env:STUDIO_RUN_POSTGRES_TESTS
 
 Gemini 연결은 Google 공식 [모델 문서](https://aistudio.google.com/docs/models/gemini-3.1-flash-lite), [generateContent REST 규격](https://aistudio.google.com/api-reference/generate-content/generate-content), [API 키 문서](https://aistudio.google.com/docs/api-key), [오류 코드 문서](https://aistudio.google.com/docs/api-errors)를 참고했습니다. Groq 연결은 공식 [Quickstart](https://console.groq.com/docs/quickstart), [모델 문서](https://console.groq.com/docs/model/openai/gpt-oss-120b), [오류 문서](https://console.groq.com/docs/errors)도 참고했습니다. 두 API 모두 SDK 대신 `httpx`로 구현해 요청 형식과 재시도·전환 여부를 직접 제어합니다.
 
-현재 Provider와 저장소 인터페이스는 동기 방식입니다. FastAPI를 연결할 때는 비동기 어댑터로 전환하거나 작업을 스레드풀로 분리해 요청 처리 루프를 막지 않도록 해야 합니다. PostgreSQL 서버는 Compose로 실행하며, 애플리케이션의 컨테이너 이미지와 Kubernetes 배포 구성은 다음 단계에서 추가합니다. 세부 방향은 [아키텍처 문서](docs/architecture.md)에 정리했습니다.
+현재 Provider와 저장소 인터페이스는 동기 방식이며 FastAPI의 동기 엔드포인트가 스레드풀에서 기존 서비스를 실행합니다. 큰 부하에 대한 비동기 어댑터·연결 풀·인증·요청 제한은 후속 작업입니다. PostgreSQL 서버는 Compose로 실행하며, 애플리케이션의 컨테이너 이미지와 Kubernetes 배포 구성은 다음 단계에서 추가합니다. 세부 방향은 [아키텍처 문서](docs/architecture.md)에 정리했습니다.
