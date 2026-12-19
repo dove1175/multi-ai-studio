@@ -270,7 +270,8 @@ class GeminiProviderTests(unittest.TestCase):
         with patch("multi_ai_studio.bootstrap.GeminiProvider", return_value=provider) as factory:
             service = build_service(settings)
         factory.assert_called_once_with(
-            api_key=FAKE_KEY, model="gemini-3.1-flash-lite", timeout_seconds=30.0
+            api_key=FAKE_KEY, model="gemini-3.1-flash-lite", timeout_seconds=30.0,
+            max_output_tokens=2048,
         )
         conversation = service.start_conversation()
         service.run_turn(

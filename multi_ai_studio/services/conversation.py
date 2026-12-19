@@ -70,7 +70,17 @@ class ConversationService:
                 if response.provider_id != agent.provider_id:
                     raise ValueError("Response provider ID does not match the request.")
                 pending.append(
-                    Message(role=Role.ASSISTANT, content=response.content, agent_id=agent.agent_id)
+                    Message(
+                        role=Role.ASSISTANT,
+                        content=response.content,
+                        agent_id=agent.agent_id,
+                        provider_id=response.provider_id,
+                        model_name=response.model_name or provider.metadata.model_name,
+                        finish_reason=response.finish_reason,
+                        output_token_limit=response.output_token_limit,
+                        completion_tokens=response.completion_tokens,
+                        reasoning_tokens=response.reasoning_tokens,
+                    )
                 )
             except ProviderResponseError:
                 # Adapters expose only sanitized application errors, retaining their type.

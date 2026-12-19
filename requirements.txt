@@ -1,3 +1,4 @@
+# Gemini and Groq share HTTPX REST calls; no vendor SDK or retry dependency.
 # Keep runtime dependencies aligned with pyproject.toml.
 httpx>=0.28.1,<0.29
 python-dotenv>=1.0.1,<2

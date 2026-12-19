@@ -8,6 +8,7 @@ from multi_ai_studio.domain.exceptions import (
     ProviderAuthenticationError,
     ProviderConnectionError,
     ProviderNotAllowedError,
+    ProviderOutputLimitError,
     ProviderRateLimitError,
     ProviderResponseError,
     ProviderTimeoutError,
@@ -33,6 +34,7 @@ class GeminiProvider:
         model: str = "gemini-3.1-flash-lite",
         *,
         timeout_seconds: float = 30.0,
+        max_output_tokens: int = 2048,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         if model not in FREE_TIER_MODELS:
@@ -47,6 +49,9 @@ class GeminiProvider:
             or timeout_seconds <= 0
         ):
             raise ValueError("Gemini timeout must be a finite positive number.")
+        if type(max_output_tokens) is not int or not 1 <= max_output_tokens <= 65_536:
+            raise ValueError("GEMINI_MAX_OUTPUT_TOKENS must be an integer from 1 to 65536.")
+        self._max_output_tokens = max_output_tokens
         self._api_key = api_key.strip()
         self._model = model
         self._timeout_seconds = timeout_seconds
@@ -55,7 +60,7 @@ class GeminiProvider:
     @property
     def metadata(self) -> ProviderMetadata:
         # FREE means free-tier-eligible model, not verified account billing status.
-        return ProviderMetadata(provider_id="gemini", cost=ProviderCost.FREE)
+        return ProviderMetadata(provider_id="gemini", cost=ProviderCost.FREE, model_name=self._model)
 
     def generate(self, request: GenerationRequest) -> GenerationResult:
         payload = self._payload(request)
@@ -85,15 +90,24 @@ class GeminiProvider:
             data = response.json()
             if not isinstance(data, dict):
                 raise ValueError
+            model_name = data.get("modelVersion", self._model)
+            if (
+                not isinstance(model_name, str)
+                or not (model_name == self._model or model_name.startswith(self._model + "-"))
+                or not all(character.isascii() and (character.isalnum() or character in ".-/")
+                           for character in model_name)
+            ):
+                raise ValueError
             feedback = data.get("promptFeedback", {})
             if not isinstance(feedback, dict) or feedback.get("blockReason") not in (
                 None, "BLOCK_REASON_UNSPECIFIED"
             ):
                 raise ValueError
             candidate = data["candidates"][0]
-            if candidate.get("finishReason") not in (None, "STOP", "MAX_TOKENS"):
+            finish_reason = candidate.get("finishReason")
+            if finish_reason not in (None, "STOP", "MAX_TOKENS"):
                 raise ValueError
-            parts = candidate["content"]["parts"]
+            parts = candidate.get("content", {}).get("parts", [])
             if not isinstance(parts, list):
                 raise ValueError
             text = "".join(
@@ -104,16 +118,20 @@ class GeminiProvider:
                 and isinstance(part.get("text"), str)
             ).strip()
             if not text:
+                if finish_reason == "MAX_TOKENS":
+                    raise ProviderOutputLimitError("gemini", finish_reason, self._max_output_tokens)
                 raise ValueError
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             # Never include vendor response bodies, prompts, or HTTP request objects.
             raise ProviderResponseError(
                 "Gemini가 사용 가능한 텍스트 응답을 반환하지 않았습니다."
             ) from None
-        return GenerationResult(content=text, provider_id="gemini")
+        return GenerationResult(
+            content=text, provider_id="gemini", model_name=model_name,
+            finish_reason=finish_reason, output_token_limit=self._max_output_tokens,
+        )
 
-    @staticmethod
-    def _payload(request: GenerationRequest) -> dict:
+    def _payload(self, request: GenerationRequest) -> dict:
         contents: list[dict] = []
         for message in request.messages:
             if message.role is Role.SYSTEM:
@@ -128,6 +146,8 @@ class GeminiProvider:
             text = message.content
             if message.role is Role.ASSISTANT:
                 text = f"[agent:{message.agent_id or 'assistant'}]\n{text}"
+            if message.is_truncated:
+                text = "[이전 응답은 토큰 한도로 잘렸습니다.]\n" + text
             # A bounded history can begin with an earlier model answer.
             # Represent that orphaned answer as supplied context, not a model prefill.
             if not contents:
@@ -142,7 +162,9 @@ class GeminiProvider:
         return {
             "systemInstruction": {"parts": [{"text": request.agent.system_prompt}]},
             "contents": contents,
-            "generationConfig": {"candidateCount": 1, "maxOutputTokens": 2048},
+            "generationConfig": {
+                "candidateCount": 1, "maxOutputTokens": self._max_output_tokens
+            },
         }
 
     @staticmethod

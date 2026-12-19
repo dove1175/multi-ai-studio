@@ -18,24 +18,60 @@ class Settings:
     gemini_api_key: str = field(default="", repr=False, compare=False)
     gemini_model: str = "gemini-3.1-flash-lite"
     gemini_timeout_seconds: float = 30.0
+    planner_provider_id: str | None = None
+    reviewer_provider_id: str | None = None
+    groq_api_key: str = field(default="", repr=False, compare=False)
+    groq_model: str = "openai/gpt-oss-120b"
+    groq_timeout_seconds: float = 30.0
+    gemini_max_output_tokens: int = 2048
+    groq_max_completion_tokens: int = 2048
 
     def __post_init__(self) -> None:
         if not isinstance(self.provider_id, str) or not self.provider_id.strip():
             raise ValueError("STUDIO_PROVIDER must not be empty.")
         if type(self.max_history_messages) is not int or self.max_history_messages <= 0:
             raise ValueError("STUDIO_MAX_HISTORY_MESSAGES must be a positive integer.")
-        if not isinstance(self.gemini_api_key, str):
-            raise ValueError("GEMINI_API_KEY must be a string.")
-        if not isinstance(self.gemini_model, str) or not self.gemini_model.strip():
-            raise ValueError("GEMINI_MODEL must not be empty.")
-        if (
-            type(self.gemini_timeout_seconds) not in (int, float)
-            or not math.isfinite(self.gemini_timeout_seconds)
-            or self.gemini_timeout_seconds <= 0
-        ):
-            raise ValueError("GEMINI_TIMEOUT_SECONDS must be a finite positive number.")
-        if self.provider_id == "gemini" and not self.gemini_api_key.strip():
-            raise ValueError("Gemini 사용에는 GEMINI_API_KEY 설정이 필요합니다.")
+        for field_name in ("planner_provider_id", "reviewer_provider_id"):
+            value = getattr(self, field_name)
+            if value is not None:
+                if not isinstance(value, str):
+                    raise ValueError("Agent provider overrides must be strings.")
+                object.__setattr__(self, field_name, value.strip() or None)
+        for setting in ("GEMINI_MAX_OUTPUT_TOKENS", "GROQ_MAX_COMPLETION_TOKENS"):
+            limit = getattr(self, setting.lower())
+            if type(limit) is not int or not 1 <= limit <= 65_536:
+                raise ValueError(f"{setting} must be an integer from 1 to 65536.")
+        for prefix in ("gemini", "groq"):
+            key = getattr(self, f"{prefix}_api_key")
+            model = getattr(self, f"{prefix}_model")
+            timeout = getattr(self, f"{prefix}_timeout_seconds")
+            if not isinstance(key, str):
+                raise ValueError(f"{prefix.upper()}_API_KEY must be a string.")
+            if not isinstance(model, str) or not model.strip():
+                raise ValueError(f"{prefix.upper()}_MODEL must not be empty.")
+            if (
+                type(timeout) not in (int, float)
+                or not math.isfinite(timeout)
+                or timeout <= 0
+            ):
+                raise ValueError(
+                    f"{prefix.upper()}_TIMEOUT_SECONDS must be a finite positive number."
+                )
+            if prefix in self.required_provider_ids and not key.strip():
+                raise ValueError(f"{prefix.upper()} 사용에는 {prefix.upper()}_API_KEY 설정이 필요합니다.")
+
+    @property
+    def planner_provider(self) -> str:
+        return self.planner_provider_id or self.provider_id
+
+    @property
+    def reviewer_provider(self) -> str:
+        return self.reviewer_provider_id or self.provider_id
+
+    @property
+    def required_provider_ids(self) -> tuple[str, ...]:
+        """Resolve overrides first; unused global providers need no credentials."""
+        return tuple(dict.fromkeys((self.planner_provider, self.reviewer_provider)))
 
     @classmethod
     def from_env(
@@ -64,14 +100,31 @@ class Settings:
             max_history_messages = int(values.get("STUDIO_MAX_HISTORY_MESSAGES", "50"))
         except (TypeError, ValueError):
             raise ValueError("STUDIO_MAX_HISTORY_MESSAGES must be a positive integer.") from None
-        try:
-            timeout = float(values.get("GEMINI_TIMEOUT_SECONDS", "30"))
-        except (TypeError, ValueError):
-            raise ValueError("GEMINI_TIMEOUT_SECONDS must be a finite positive number.") from None
+        limits: dict[str, int] = {}
+        for setting in ("GEMINI_MAX_OUTPUT_TOKENS", "GROQ_MAX_COMPLETION_TOKENS"):
+            try:
+                limits[setting] = int(values.get(setting, "2048"))
+            except (TypeError, ValueError):
+                raise ValueError(f"{setting} must be an integer from 1 to 65536.") from None
+        timeouts: dict[str, float] = {}
+        for prefix in ("GEMINI", "GROQ"):
+            try:
+                timeouts[prefix] = float(values.get(f"{prefix}_TIMEOUT_SECONDS", "30"))
+            except (TypeError, ValueError):
+                raise ValueError(
+                    f"{prefix}_TIMEOUT_SECONDS must be a finite positive number."
+                ) from None
         return cls(
             provider_id=values.get("STUDIO_PROVIDER", "mock"),
             max_history_messages=max_history_messages,
             gemini_api_key=values.get("GEMINI_API_KEY", ""),
             gemini_model=values.get("GEMINI_MODEL", "gemini-3.1-flash-lite"),
-            gemini_timeout_seconds=timeout,
+            gemini_timeout_seconds=timeouts["GEMINI"],
+            planner_provider_id=values.get("STUDIO_PLANNER_PROVIDER"),
+            reviewer_provider_id=values.get("STUDIO_REVIEWER_PROVIDER"),
+            groq_api_key=values.get("GROQ_API_KEY", ""),
+            groq_model=values.get("GROQ_MODEL", "openai/gpt-oss-120b"),
+            groq_timeout_seconds=timeouts["GROQ"],
+            gemini_max_output_tokens=limits["GEMINI_MAX_OUTPUT_TOKENS"],
+            groq_max_completion_tokens=limits["GROQ_MAX_COMPLETION_TOKENS"],
         )

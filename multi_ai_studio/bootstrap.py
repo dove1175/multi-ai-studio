@@ -1,26 +1,61 @@
-"""Composition root; future HTTP adapters can reuse this service factory."""
+"""Composition root; future HTTP adapters can reuse these factories."""
 
 from multi_ai_studio.config import Settings
+from multi_ai_studio.domain.exceptions import ProviderNotFoundError
+from multi_ai_studio.domain.models import AgentConfig
 from multi_ai_studio.providers.gemini import GeminiProvider
+from multi_ai_studio.providers.groq import GroqProvider
 from multi_ai_studio.providers.mock import MockProvider
 from multi_ai_studio.providers.registry import ProviderRegistry
 from multi_ai_studio.repositories.memory import InMemoryConversationRepository
 from multi_ai_studio.services.conversation import ConversationService
 
 
+def build_agents(settings: Settings) -> tuple[AgentConfig, ...]:
+    return (
+        AgentConfig(
+            "planner",
+            "사용자 요구사항에 맞는 실행 계획을 제안하세요.",
+            settings.planner_provider,
+        ),
+        AgentConfig(
+            "reviewer",
+            "앞선 AI의 답변을 검토하고 개선점을 제안하세요.",
+            settings.reviewer_provider,
+        ),
+    )
+
+
 def build_service(settings: Settings | None = None) -> ConversationService:
     settings = settings if settings is not None else Settings.from_env()
     registry = ProviderRegistry()
     registry.register(MockProvider())
-    if settings.provider_id == "gemini":
-        registry.register(
-            GeminiProvider(
-                api_key=settings.gemini_api_key,
-                model=settings.gemini_model,
-                timeout_seconds=settings.gemini_timeout_seconds,
+    # Validate every selection before creating any external adapter.
+    if any(
+        provider_id not in ("mock", "gemini", "groq")
+        for provider_id in settings.required_provider_ids
+    ):
+        raise ProviderNotFoundError("설정된 Provider가 등록되어 있지 않습니다.")
+    for provider_id in settings.required_provider_ids:
+        if provider_id == "gemini":
+            registry.register(
+                GeminiProvider(
+                    api_key=settings.gemini_api_key,
+                    model=settings.gemini_model,
+                    timeout_seconds=settings.gemini_timeout_seconds,
+                    max_output_tokens=settings.gemini_max_output_tokens,
+                )
             )
-        )
-    registry.get(settings.provider_id)
+        elif provider_id == "groq":
+            registry.register(
+                GroqProvider(
+                    api_key=settings.groq_api_key,
+                    model=settings.groq_model,
+                    timeout_seconds=settings.groq_timeout_seconds,
+                    max_completion_tokens=settings.groq_max_completion_tokens,
+                )
+            )
+        registry.get(provider_id)
     return ConversationService(
         repository=InMemoryConversationRepository(),
         registry=registry,

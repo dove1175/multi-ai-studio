@@ -29,6 +29,23 @@ class ProviderResponseError(StudioError):
     """A provider failed or returned an invalid response."""
 
 
+class ProviderOutputLimitError(ProviderResponseError):
+    """The generation budget was exhausted without any visible answer."""
+
+    def __init__(self, provider_id: str, finish_reason: str, output_token_limit: int) -> None:
+        self.provider_id = provider_id
+        self.finish_reason = finish_reason
+        self.output_token_limit = output_token_limit
+        setting = (
+            "GROQ_MAX_COMPLETION_TOKENS" if provider_id == "groq" else "GEMINI_MAX_OUTPUT_TOKENS"
+        )
+        super().__init__(
+            f"{provider_id} 토큰 한도로 응답 본문이 생성되지 않았습니다 "
+            f"(finish_reason={finish_reason}, output_token_limit={output_token_limit}). "
+            f"{setting} 설정을 확인하세요. 자동 재호출하지 않습니다."
+        )
+
+
 class ProviderRateLimitError(ProviderResponseError):
     """The selected provider rejected a request because quota was exhausted."""
 
