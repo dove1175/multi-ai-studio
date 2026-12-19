@@ -1,4 +1,9 @@
 .git
+**/.env
+**/.env.*
+frontend/
+tests/
+docs/
 **/node_modules
 **/dist
 **/coverage

@@ -15,6 +15,7 @@ from multi_ai_studio.domain.ports import ConversationRepository
 
 def create_app(
     settings: Settings | None = None, repository: ConversationRepository | None = None,
+    *, trusted_proxy_host: str | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -34,7 +35,7 @@ def create_app(
         lifespan=lifespan, docs_url="/docs", redoc_url=None,
     )
     register_error_handlers(application)
-    application.add_middleware(LocalOnlyMiddleware)
+    application.add_middleware(LocalOnlyMiddleware, trusted_proxy_host=trusted_proxy_host)
     application.include_router(router)
     return application
 

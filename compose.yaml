@@ -4,15 +4,17 @@ services:
   postgres:
     image: postgres:16
     restart: unless-stopped
-    # Explicit allow-list: never inject the AI application's entire .env file.
+    # Explicit allow-list: no AI API keys or application env_file injection.
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-multi_ai_studio}
       POSTGRES_USER: ${POSTGRES_USER:-studio}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.db or the shell}
     ports:
+      # Preserve access for the existing host CLI / Conda / Vite development setup.
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    networks: [data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
@@ -21,5 +23,89 @@ services:
       start_period: 10s
     stop_grace_period: 30s
 
+  backend:
+    image: multi-ai-studio-backend:local
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      # Container defaults are always Mock, independent of the host's .env provider.
+      STUDIO_STORAGE: postgres
+      STUDIO_PROVIDER: mock
+      STUDIO_PLANNER_PROVIDER: mock
+      STUDIO_REVIEWER_PROVIDER: mock
+      STUDIO_API_PORT: "8000"
+      STUDIO_MAX_HISTORY_MESSAGES: ${STUDIO_MAX_HISTORY_MESSAGES:-50}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-multi_ai_studio}
+      POSTGRES_USER: ${POSTGRES_USER:-studio}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.db or the shell}
+      POSTGRES_SCHEMA: ${POSTGRES_SCHEMA:-studio}
+      POSTGRES_CONNECT_TIMEOUT: ${POSTGRES_CONNECT_TIMEOUT:-5}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
+      GEMINI_TIMEOUT_SECONDS: ${GEMINI_TIMEOUT_SECONDS:-30}
+      GEMINI_MAX_OUTPUT_TOKENS: ${GEMINI_MAX_OUTPUT_TOKENS:-2048}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      GROQ_TIMEOUT_SECONDS: ${GROQ_TIMEOUT_SECONDS:-30}
+      GROQ_MAX_COMPLETION_TOKENS: ${GROQ_MAX_COMPLETION_TOKENS:-2048}
+    # No host port. Only frontend and DB share these Docker networks.
+    expose: ["8000"]
+    networks: [web, data]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    stop_grace_period: 30s
+
+  frontend:
+    image: multi-ai-studio-frontend:local
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # No environment or env_file: frontend never receives AI or DB credentials.
+    ports:
+      - "127.0.0.1:${STUDIO_WEB_PORT:-18080}:8080"
+    networks: [web]
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz && wget -q -O /dev/null http://127.0.0.1:8080/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    stop_grace_period: 15s
+
+networks:
+  web:
+    driver: bridge
+  data:
+    driver: bridge
+
 volumes:
   postgres_data:
+    # Pin the existing volume name even if a caller changes the Compose project name.
+    name: multi-ai-studio_postgres_data

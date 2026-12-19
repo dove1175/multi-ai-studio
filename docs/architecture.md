@@ -127,7 +127,7 @@ API 오류는 404·409·422·429·502·503·504 등 명시한 상태와 고정 �
 
 ## PostgreSQL 실행 환경과 영구 저장
 
-현재 `compose.yaml`은 공식 `postgres:16` 이미지로 PostgreSQL 서버만 실행합니다. 호스트 포트는 `127.0.0.1:${POSTGRES_PORT:-5432}`에 바인딩하고 `postgres_data` Named Volume을 `/var/lib/postgresql/data`에 연결합니다. 프로젝트 이름을 고정해 실제 볼륨 이름은 `multi-ai-studio_postgres_data`로 유지합니다. Healthcheck는 컨테이너 환경 변수로 `pg_isready`를 실행합니다.
+`compose.yaml`의 PostgreSQL 서비스는 공식 `postgres:16` 이미지를 사용하며 Nginx·FastAPI와 함께 실행하거나 단독 실행할 수 있습니다. 호스트 포트는 `127.0.0.1:${POSTGRES_PORT:-5432}`에 바인딩하고 `postgres_data` Named Volume을 `/var/lib/postgresql/data`에 연결합니다. 프로젝트 이름과 볼륨의 명시적 name을 고정해 실제 볼륨 이름은 `multi-ai-studio_postgres_data`로 유지합니다. Healthcheck는 컨테이너 환경 변수로 `pg_isready`를 실행합니다.
 
 DB 전용 `.env.db`는 Compose 변수 치환에 사용하며 Git과 Docker 빌드 문맥에서 제외됩니다. 컨테이너 환경에는 DB·사용자·비밀번호만 명시적으로 전달하고 AI API 키나 AI용 `.env`는 주입하지 않습니다. 기존 `.env`와 `.env.db`는 읽기만 하며 수정하지 않습니다. DB 접속은 운영체제 `POSTGRES_*` 값이 `.env.db`보다 우선하고, 비밀번호는 설정 객체의 repr과 오류 메시지에서 제외합니다.
 
@@ -137,19 +137,33 @@ DB 전용 `.env.db`는 Compose 변수 치환에 사용하며 Git과 Docker 빌�
 
 조회는 대화 행의 FOR SHARE 잠금 아래 버전과 정렬된 메시지를 읽어 일관된 스냅샷을 만듭니다. 저장은 FOR UPDATE 잠금 아래 예상 버전을 확인하고 이번 턴의 메시지를 모두 삽입한 뒤 버전을 증가시켜 한 번에 커밋합니다. 생성 중에는 DB 잠금을 보유하지 않습니다. 충돌은 ConversationConflictError, 연결 오류는 StorageConnectionError, SQL·트랜잭션 오류는 StorageTransactionError로 변환하며 원본 접속 문자열·SQL 오류를 출력하지 않습니다. 예외 시 롤백하고 자동 재시도는 하지 않습니다. 연결 유실로 커밋 상태가 불명확하면 기록을 다시 확인해야 합니다. 전체 기록 조회의 페이지 처리와 보존 기간은 후속 과제입니다.
 
-## Docker와 Kubernetes 확장
+## Docker Compose 3-Tier
 
-현재는 로컬 PostgreSQL 서비스용 Compose 파일만 제공합니다. AI 애플리케이션 이미지와 Kubernetes 배포 파일은 아직 없습니다. 실제 HTTP 서비스를 추가할 때 다음 요소를 함께 구현합니다.
+```mermaid
+flowchart LR
+    Browser["브라우저 · 127.0.0.1:18080"] --> Web["frontend · Nginx :8080"]
+    Web -->|"/api/* · web network"| API["backend · FastAPI :8000"]
+    API -->|"data network"| DB["postgres · PostgreSQL 16 :5432"]
+    DB --> Volume[("multi-ai-studio_postgres_data")]
+    Local["기존 Conda CLI / 로컬 API"] -->|"127.0.0.1:5432"| DB
+```
 
-- Python 3.12 실행 환경, 비루트 사용자, 재현 가능한 의존성 설치를 포함한 컨테이너 이미지
-- `.dockerignore`를 이용한 로컬 비밀값과 개발 생성물 제외
-- 애플리케이션 상태에 맞는 liveness와 readiness 엔드포인트
-- ConfigMap과 Secret 등 환경별 설정·비밀값 주입
-- 리소스 제한, 종료 처리와 표준 출력 기반 로그
-- 여러 인스턴스가 공유하는 PostgreSQL 저장소
+두 Docker bridge 네트워크로 웹/API와 API/DB 연결을 나눕니다. frontend는 web, postgres는 data, backend는 두 네트워크에 속합니다. backend의 호스트 포트는 게시하지 않고 웹·개발용 DB 포트만 127.0.0.1에 바인딩합니다. bridge는 서비스 간 이름 기반 통신을 제공하며 인터넷 송신 차단 네트워크는 아닙니다. 기존 localhost DB 개발 접속과 무료 AI API 송신을 유지합니다.
 
-컨테이너 이미지나 저장소에 실제 API 키를 포함하지 않습니다. 구체적인 배포 대상과 운영 조건이 정해지면 위 항목을 실행 가능한 설정과 검증 절차로 구체화합니다.
+Dockerfile.backend는 Python 3.12 런타임과 명시적인 requirements/source 복사로 비루트 이미지를 만듭니다. frontend/Dockerfile은 Node 24에서 npm ci와 TypeScript/Vite 빌드를 수행한 뒤 Nginx 공식 이미지에 dist와 설정만 추가합니다. Node·node_modules·원본 React 소스는 최종 웹 이미지로 복사하지 않습니다. 앱 컨테이너는 읽기 전용 루트와 /tmp tmpfs로 실행합니다.
+
+Nginx는 정적 파일과 SPA fallback을 제공하며 /api/ 접두사를 제거해 backend:8000으로 전달합니다. API 경로의 오류는 SPA HTML로 바꾸지 않습니다. Host/Origin은 그대로 유지하고 전달 신원 헤더는 제거하며 API 재시도는 끕니다. Docker 내장 DNS resolver와 upstream resolve로 backend 주소 변경을 반영합니다. 웹 Healthcheck는 자체 /healthz와 DB 연결을 포함한 /api/health를 모두 확인합니다.
+
+api/container.py만 내부 0.0.0.0 바인딩과 명시적인 frontend proxy host를 선택합니다. 미들웨어는 loopback 또는 Docker DNS의 frontend 주소와 일치하는 실제 peer만 받으며, DNS 실패는 거부합니다. 사설 IP 대역 전체나 X-Forwarded-For를 신뢰하지 않습니다. Host와 Origin의 로컬·동일 출처 검사는 두 진입점 모두 동일하며 CORS를 완화하지 않습니다. Uvicorn root_path=/api로 Swagger 경로를 맞추고 proxy_headers는 끕니다. 기존 api.__main__은 127.0.0.1과 기본 미들웨어 설정을 그대로 유지합니다.
+
+Compose는 호스트의 .env와 .env.db를 변수 치환에만 사용하고 서비스별 허용 변수만 주입합니다. AI 키는 backend에만, DB 접속 정보는 backend와 postgres에만 전달합니다. 빌드 인자·이미지 환경 변수에는 넣지 않습니다. 두 빌드 문맥의 .dockerignore와 명시적 COPY로 실제 환경 파일·Git·캐시를 제외합니다. 기존 환경 파일은 수정하지 않습니다.
+
+postgres의 healthy 조건 뒤 backend를, backend의 healthy 조건 뒤 frontend를 시작합니다. DB는 기존 multi-ai-studio_postgres_data 볼륨을 같은 경로에 연결하고 추가 방식의 스키마 초기화만 수행합니다. 시작 의존성은 실행 중의 장애 복구 정책과 별개입니다. 기본 Provider는 Compose에서도 Mock이며 실제 모델은 명시적인 사용자 요청으로 선택합니다.
+
+Kubernetes의 Secret/ConfigMap·probe·리소스 제한·다중 인스턴스 운영과 외부 배포 인증·HTTPS는 후속 단계입니다. 현재 구성은 로컬 포트만 게시하는 개발·포트폴리오 범위입니다.
 
 ## 테스트 경계
+
+컨테이너 프록시 테스트는 DNS 일치·주소 변경·실패·위조 전달 헤더 차단과 기존 로컬 제한을 확인합니다. 별도 opt-in Compose HTTP 테스트는 실제 Nginx 정적 파일·Swagger·API 프록시·Mock 협업·PostgreSQL 저장·문맥 이어가기를 검증하며 AI Provider를 명시적으로 Mock으로 고정합니다. 확인용 대화는 보존하고 기존 데이터는 삭제하지 않습니다.
 
 일반 테스트는 표준 라이브러리 `unittest`와 TestClient를 사용하며 Provider와 저장소를 주입해 외부 AI I/O 없이 실행합니다. 무료 정책과 오류, 순차 실행 시 문맥 전달, 대화별 격리, 불변 조회 결과, 버전 충돌과 실패 시 원자 저장을 검증합니다. Gemini·Groq는 `httpx.MockTransport`와 소켓 차단으로 요청 형식과 오류를 검증하고, 설정 테스트는 임시 `.env`로 실제 비밀값과 격리합니다. 협업 테스트는 두 실제 어댑터에 모의 HTTP 전송을 주입해 실행 순서·전체 문맥·후속 턴·출처 표시·대화 격리·실패 시 저장 취소·전환 및 재시도 금지를 확인합니다. 출력 한도 테스트는 부분/빈 응답, 종료 사유와 사용량 보존, CLI 표시와 호출 횟수까지 확인합니다. 실제 Gemini·Groq 호출은 사용자가 직접 수행합니다. PostgreSQL 통합 테스트는 opt-in으로 실행하며 독점 생성한 UUID 테스트 스키마만 정리합니다. 기존 데이터를 보존하면서 모든 필드 복원·동시 쓰기·실제 트랜잭션 롤백·별도 CLI 프로세스 재실행·다른 Provider 문맥 전달을 확인합니다. FastAPI 테스트는 HTTP 계층의 Provider 우선순위·계속 대화·페이지 목록·검증·예외·로컬 접근을 검증하며, API/PostgreSQL 테스트는 별도 새 스키마에서 앱 재생성 뒤 기록을 확인합니다.

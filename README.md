@@ -12,8 +12,87 @@
 - Mock, Gemini, Groq Provider를 제공합니다. 무료 등급 지원을 확인한 `gemini-3.1-flash-lite`와 `openai/gpt-oss-120b`만 허용합니다.
 - Planner와 Reviewer의 Provider를 각각 지정할 수 있으며, 응답마다 실제 Provider와 모델 정보를 출력·저장합니다.
 - HTTP 호출에는 `httpx`, 설정 파일 읽기에는 `python-dotenv`를 사용하며 테스트 도구는 기존 `unittest`를 유지합니다.
-- PostgreSQL 16의 로컬 Docker Compose 환경과 대화 기록 영구 저장을 제공합니다. 기존 메모리 저장소도 기본값으로 유지합니다.
-- 삼국지 디자인·캐릭터 애니메이션, AWS 배포, 유료 API, OpenClaw 및 AI 애플리케이션의 컨테이너 배포는 구현하지 않았습니다.
+- Nginx 웹·FastAPI·PostgreSQL 16의 Docker Compose 3-Tier 환경과 대화 기록 영구 저장을 제공합니다. 호스트 개발의 기존 메모리 모드도 유지합니다.
+- 삼국지 디자인·캐릭터 애니메이션, AWS 배포, 유료 API, OpenClaw 및 Kubernetes 배포는 구현하지 않았습니다.
+
+## Docker Compose 전체 실행 — Git Bash
+
+Docker Desktop의 Linux 엔진이 켜져 있고 기존 `.env`, `.env.db`가 준비되어 있다면, 프로젝트 루트에서 **아래 Compose 명령 하나**로 세 서비스를 빌드·실행합니다. 호스트에 Python/Conda나 Node를 별도로 실행할 필요는 없습니다.
+
+```bash
+cd /c/Users/KSG/Desktop/portfolio-project/multi-ai-studio
+docker compose --env-file .env --env-file .env.db up -d --build --wait
+```
+
+- 웹 화면: [http://127.0.0.1:18080](http://127.0.0.1:18080)
+- API·DB 상태: [http://127.0.0.1:18080/api/health](http://127.0.0.1:18080/api/health)
+- Swagger: [http://127.0.0.1:18080/api/docs](http://127.0.0.1:18080/api/docs)
+
+Compose의 백엔드 기본 Provider와 UI의 두 모델 선택은 Mock입니다. 페이지에서 새 대화방을 만들고 질문을 전송하면 외부 AI API 없이 Planner → Reviewer → PostgreSQL 저장 흐름을 확인할 수 있습니다. 기존 Gemini·Groq Provider도 유지하며, 사용자가 실제 모델을 선택해 전송할 때만 백엔드의 키를 사용합니다. 유료 전환·질문 자동 재시도·자동 이어 쓰기는 없습니다.
+
+### 서비스와 네트워크
+
+| 계층 | 이미지/동작 | 접속 |
+| --- | --- | --- |
+| 웹 | Node 24에서 React를 빌드한 뒤 Nginx 공식 stable-alpine에 정적 결과만 복사 | 호스트 `127.0.0.1:18080` → 컨테이너 `frontend:8080` |
+| API | 공식 Python 3.12 이미지, 비루트 FastAPI/Uvicorn | `backend:8000`, 호스트 포트 공개 없음 |
+| DB | 공식 `postgres:16`, 기존 영구 저장소 | `postgres:5432`; 기존 로컬 개발용 `127.0.0.1:5432` 유지 |
+
+`web` bridge 네트워크에는 frontend/backend, `data` bridge 네트워크에는 backend/postgres만 연결됩니다. 서비스 간에는 Docker DNS 이름을 사용하며 호스트의 localhost를 경유하지 않습니다. 두 네트워크는 서비스 경계를 나누는 Docker bridge이며 인터넷 송신을 차단하는 `internal: true` 네트워크는 아닙니다. 무료 AI API로의 송신은 백엔드가 담당합니다. 모든 호스트 포트는 127.0.0.1에만 바인딩합니다.
+
+PostgreSQL Healthcheck 통과 → backend Healthcheck 통과 → frontend 시작 순서로 준비합니다. backend의 `/health`는 DB 연결을 검사하며, frontend의 Healthcheck는 Nginx `/healthz`와 프록시 `/api/health`를 함께 확인합니다. `--wait`는 세 서비스가 모두 healthy가 될 때까지 기다립니다. 시작 의존성은 실행 중 DB 장애를 복구하는 기능이 아니며, unhealthy 상태 자체가 컨테이너 자동 재시작을 뜻하지는 않습니다.
+
+Nginx는 `/api/`를 제거해 FastAPI로 전달하고 나머지는 React 정적 파일/SPA 경로로 처리합니다. Host의 포트와 Origin을 보존하고 전달 신원 헤더는 제거합니다. 컨테이너 전용 Python 진입점만 Docker DNS의 `frontend`와 일치하는 실제 peer를 허용하며, 기존 로컬 Host/동일 출처 검사와 `proxy_headers=False`는 유지합니다. Uvicorn의 `root_path=/api`로 Swagger 요청 경로도 맞춥니다. Nginx는 Docker DNS로 backend 주소 변경을 갱신하지만 실패한 API 요청을 자동 재전송하지 않습니다.
+
+### 환경 파일·이미지·기존 데이터
+
+Compose의 두 `--env-file`은 호스트에서 변수 치환에만 사용합니다. 뒤의 `.env.db`가 앞 파일의 동명 값을 덮으며 운영체제 환경 변수가 우선합니다. 서비스에는 명시한 변수만 전달합니다.
+
+- frontend: API 키·DB 설정을 전달하지 않습니다.
+- backend: AI 설정과 키, DB 접속 정보를 실행 시 환경 변수로 전달합니다.
+- postgres: DB 이름·사용자·비밀번호 세 항목만 전달합니다.
+
+비밀값은 Dockerfile ARG/ENV나 이미지 빌드 인자로 넣지 않습니다. 루트와 frontend의 `.dockerignore`에서 `.env`, `.env.db`, 하위 환경 파일과 개발 생성물을 제외하고, Dockerfile은 필요한 파일만 명시적으로 복사합니다. 프런트엔드 최종 이미지에는 Node/node_modules/원본 소스가 없으며 빌드 결과와 Nginx 설정만 추가합니다. frontend/backend는 비루트 사용자, 읽기 전용 루트 파일시스템과 임시 `/tmp`로 실행합니다. 환경 파일은 수정하지 않습니다.
+
+기존 `multi-ai-studio_postgres_data` Named Volume 이름과 마운트 경로를 고정했습니다. 기존 DB 컨테이너가 재생성돼도 같은 볼륨을 사용하고 스키마 초기화는 기존의 추가 방식만 수행합니다. 데이터 유지에는 `down -v`, `docker volume rm`, 볼륨 정리 명령을 사용하지 마세요.
+
+`STUDIO_WEB_PORT` 기본값은 18080입니다. 현재 Windows에서는 8080/8081 바인딩이 거부되어 사용 가능한 18080으로 검증했습니다. 포트가 사용 중이면 기존 파일 변경 없이 현재 Git Bash에서 `export STUDIO_WEB_PORT=18081`처럼 지정하고 같은 Compose 명령을 실행합니다. 컨테이너 내부 API/DB 포트는 8000/5432로 고정되며 호스트 개발의 `STUDIO_API_PORT` 설정과 독립적입니다.
+
+### 상태 확인·중지·재실행
+
+```bash
+# 비밀값이 포함된 전체 config/inspect 출력 대신 아래 명령 사용
+docker compose --env-file .env --env-file .env.db config --quiet
+docker compose --env-file .env --env-file .env.db ps
+
+# 데이터와 컨테이너를 유지한 채 중지
+docker compose --env-file .env --env-file .env.db stop
+
+# 기존 볼륨으로 전체 서비스 재실행
+docker compose --env-file .env --env-file .env.db up -d --wait
+
+# 컨테이너·네트워크만 제거, Named Volume은 유지
+docker compose --env-file .env --env-file .env.db down
+```
+
+기존 Conda CLI·로컬 FastAPI·Vite 실행은 아래 절의 명령을 그대로 사용합니다. 로컬 API는 127.0.0.1:8000, Vite는 127.0.0.1:5173이며 Compose 웹 포트와 충돌하지 않습니다. DB만 필요하면 기존 `docker compose --env-file .env.db up -d --wait postgres`를 사용해도 됩니다.
+
+### Mock 전체 통합 테스트
+
+세 서비스가 healthy인 상태에서 호스트의 Python 3.12 Conda 환경으로 실행합니다.
+
+```bash
+conda activate multi-ai-studio
+STUDIO_RUN_POSTGRES_TESTS=1 STUDIO_RUN_COMPOSE_TESTS=1 python -m unittest discover -s tests -v
+
+cd frontend
+npm test
+npm run build
+```
+
+Compose 통합 테스트는 기본 비활성화이며 활성화하면 Nginx의 정적 파일·API 프록시·Swagger·출처/Host 차단·검증 오류와 Mock 두 턴의 실제 PostgreSQL 저장·조회·문맥 이어가기를 확인합니다. Mock 요청의 Provider를 명시하며 실제 AI API는 호출하지 않습니다. 생성한 확인용 대화는 DB에 남기고 기존 데이터는 삭제하지 않습니다. 일반 PostgreSQL 통합 테스트는 기존처럼 자신이 생성한 임시 스키마만 정리합니다.
+
+구성 근거: Docker 공식 [멀티스테이지 빌드](https://docs.docker.com/build/building/multi-stage/), [네트워크](https://docs.docker.com/compose/how-tos/networking/), [Healthcheck 시작 순서](https://docs.docker.com/compose/how-tos/startup-order/), Nginx 공식 [proxy_pass](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_pass), FastAPI 공식 [프록시 경로](https://fastapi.tiangolo.com/advanced/behind-a-proxy/).
 
 ## 실행 환경 준비
 
@@ -519,14 +598,21 @@ FastAPI 테스트는 loopback TestClient로 대화 생성·목록·협업·이�
 | `frontend/src/components/SafeMarkdown.tsx` | HTML·URL 정제와 외부 이미지 요청 차단 |
 | `frontend/src/styles.css` | 기능 중심의 반응형 화면 |
 | `frontend/src/**/*.test.*`, `frontend/src/test/` | 화면·HTTP·Markdown 보안 모의 테스트와 설정 |
-| `compose.yaml` | PostgreSQL 16, 로컬 포트 바인딩, Named Volume, Healthcheck |
+| `Dockerfile.backend` | Python 3.12·런타임 의존성·비루트 FastAPI 이미지 |
+| `frontend/Dockerfile` | Node 빌드 → Nginx 정적 배포 멀티스테이지 이미지 |
+| `frontend/nginx.conf` | SPA 정적 파일·/api 프록시·Docker DNS·로컬 Host 검사 |
+| `frontend/.dockerignore` | 프런트엔드 빌드 문맥의 비밀값·node_modules·dist 제외 |
+| `multi_ai_studio/api/container.py` | 컨테이너 전용 바인딩·frontend peer 허용·/api root_path |
+| `tests/test_container_api.py` | 프록시 peer·DNS 변경·실패·위조 헤더·로컬 경계 테스트 |
+| `tests/test_compose_integration.py` | 실제 Nginx/API/DB를 잇는 선택적 Mock HTTP 통합 테스트 |
+| `compose.yaml` | Nginx·FastAPI·PostgreSQL, 두 네트워크, 시작 의존성·Healthcheck·기존 볼륨 |
 | `.env.db` | 로컬 DB 전용 설정과 비밀번호. Git 제외, AI 키 없음 |
 | `environment.yml` | Python 3.12 Conda 환경과 기본 패키지 정의 |
 | `requirements.txt` | AI HTTP·환경 설정·PostgreSQL·FastAPI·Uvicorn 런타임 의존성 |
 | `pyproject.toml` | 패키지 정보, Python 버전 조건, setuptools 빌드 설정 |
 | `.env.example` | 비밀값 없는 환경 변수 템플릿 |
 | `.gitignore` | 실제 환경 파일, Python 캐시와 빌드 생성물의 Git 포함 방지 |
-| `.dockerignore` | 향후 컨테이너 빌드 문맥에서 비밀값과 불필요한 파일 제외 |
+| `.dockerignore` | 백엔드 이미지 빌드 문맥의 비밀값·개발 생성물·프런트엔드 소스 제외 |
 | `multi_ai_studio/__init__.py` | 패키지 설명과 버전 정의 |
 | `multi_ai_studio/__main__.py` | `python -m multi_ai_studio` 실행 진입점 |
 | `multi_ai_studio/cli.py` | 기존 CLI: 새 대화·ID 이어가기·기록 조회·스키마 초기화 |
@@ -579,4 +665,4 @@ FastAPI 테스트는 loopback TestClient로 대화 생성·목록·협업·이�
 
 Gemini 연결은 Google 공식 [모델 문서](https://aistudio.google.com/docs/models/gemini-3.1-flash-lite), [generateContent REST 규격](https://aistudio.google.com/api-reference/generate-content/generate-content), [API 키 문서](https://aistudio.google.com/docs/api-key), [오류 코드 문서](https://aistudio.google.com/docs/api-errors)를 참고했습니다. Groq 연결은 공식 [Quickstart](https://console.groq.com/docs/quickstart), [모델 문서](https://console.groq.com/docs/model/openai/gpt-oss-120b), [오류 문서](https://console.groq.com/docs/errors)도 참고했습니다. 두 API 모두 SDK 대신 `httpx`로 구현해 요청 형식과 재시도·전환 여부를 직접 제어합니다.
 
-현재 Provider와 저장소 인터페이스는 동기 방식이며 FastAPI의 동기 엔드포인트가 스레드풀에서 기존 서비스를 실행합니다. 큰 부하에 대한 비동기 어댑터·연결 풀·인증·요청 제한은 후속 작업입니다. PostgreSQL 서버는 Compose로 실행하며, 애플리케이션의 컨테이너 이미지와 Kubernetes 배포 구성은 다음 단계에서 추가합니다. 세부 방향은 [아키텍처 문서](docs/architecture.md)에 정리했습니다.
+현재 Provider와 저장소 인터페이스는 동기 방식이며 FastAPI의 동기 엔드포인트가 스레드풀에서 기존 서비스를 실행합니다. 큰 부하에 대한 비동기 어댑터·연결 풀·인증·요청 제한은 후속 작업입니다. Nginx·FastAPI·PostgreSQL은 Compose로 실행하며, Kubernetes 배포 구성은 후속 단계입니다. 세부 방향은 [아키텍처 문서](docs/architecture.md)에 정리했습니다.

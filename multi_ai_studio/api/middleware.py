@@ -1,5 +1,7 @@
-"""Restrict this development API to direct, same-origin loopback access."""
+"""Local Host/Origin checks with an explicit container proxy peer exception."""
 
+import asyncio
+import socket
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 
@@ -15,6 +17,29 @@ def _local_peer(host: str) -> bool:
         return False
 
 
+def _normalized_address(host: str):
+    address = ip_address(host)
+    return getattr(address, "ipv4_mapped", None) or address
+
+
+async def _proxy_peer(host: str, proxy_host: str | None) -> bool:
+    """Trust a named container's actual peer address, never forwarded headers."""
+    if proxy_host is None:
+        return False
+    try:
+        peer = _normalized_address(host)
+        if peer.is_global or peer.is_unspecified or peer.is_multicast:
+            return False
+        addresses = await asyncio.wait_for(
+            asyncio.get_running_loop().getaddrinfo(proxy_host, None, type=socket.SOCK_STREAM),
+            timeout=2,
+        )
+        return any(_normalized_address(item[4][0]) == peer for item in addresses)
+    except (OSError, ValueError, TimeoutError):
+        # DNS changes/failures deny access; no public network range is trusted.
+        return False
+
+
 def _authority(value: str, scheme: str):
     parsed = urlsplit(scheme + "://" + value)
     if parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
@@ -25,15 +50,18 @@ def _authority(value: str, scheme: str):
 
 
 class LocalOnlyMiddleware:
-    def __init__(self, app):
+    def __init__(self, app, *, trusted_proxy_host: str | None = None):
         self.app = app
+        self.trusted_proxy_host = trusted_proxy_host
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
         peer = scope.get("client")
-        if peer is None or not _local_peer(peer[0]):
+        if peer is None or not (
+            _local_peer(peer[0]) or await _proxy_peer(peer[0], self.trusted_proxy_host)
+        ):
             await error_response(403, "local_only", "로컬 환경에서만 접근할 수 있습니다.")(
                 scope, receive, send
             )
