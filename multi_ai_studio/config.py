@@ -31,6 +31,9 @@ class Settings:
     planner_model_name: str | None = None
     reviewer_model_name: str | None = None
     chatgpt_account_id: str | None = None
+    timely_api_key: str = field(default="", repr=False, compare=False)
+    timely_model: str = ""
+    timely_timeout_seconds: float = 120.0
     require_provider_keys: InitVar[bool] = True
 
     def __post_init__(self, require_provider_keys: bool) -> None:
@@ -52,13 +55,13 @@ class Settings:
             limit = getattr(self, setting.lower())
             if type(limit) is not int or not 1 <= limit <= 65_536:
                 raise ValueError(f"{setting} must be an integer from 1 to 65536.")
-        for prefix in ("gemini", "groq"):
+        for prefix in ("gemini", "groq", "timely"):
             key = getattr(self, f"{prefix}_api_key")
             model = getattr(self, f"{prefix}_model")
             timeout = getattr(self, f"{prefix}_timeout_seconds")
             if not isinstance(key, str):
                 raise ValueError(f"{prefix.upper()}_API_KEY must be a string.")
-            if not isinstance(model, str) or not model.strip():
+            if not isinstance(model, str) or (prefix != "timely" and not model.strip()):
                 raise ValueError(f"{prefix.upper()}_MODEL must not be empty.")
             if (
                 type(timeout) not in (int, float)
@@ -123,15 +126,18 @@ class Settings:
         except (TypeError, ValueError):
             raise ValueError("STUDIO_API_PORT must be an integer from 1 to 65535.") from None
         timeouts: dict[str, float] = {}
-        for prefix in ("GEMINI", "GROQ"):
+        for prefix in ("GEMINI", "GROQ", "TIMELY"):
             try:
-                timeouts[prefix] = float(values.get(f"{prefix}_TIMEOUT_SECONDS", "30"))
+                timeouts[prefix] = float(values.get(f"{prefix}_TIMEOUT_SECONDS", "120" if prefix == "TIMELY" else "30"))
             except (TypeError, ValueError):
                 raise ValueError(
                     f"{prefix}_TIMEOUT_SECONDS must be a finite positive number."
                 ) from None
         return cls(
             provider_id=values.get("STUDIO_PROVIDER", "mock"),
+            timely_api_key=values.get("TIMELY_API_KEY", ""),
+            timely_model=values.get("TIMELY_MODEL", ""),
+            timely_timeout_seconds=timeouts["TIMELY"],
             chatgpt_model=values.get("CHATGPT_MODEL") or None,
             planner_model_name=values.get("STUDIO_PLANNER_MODEL") or None,
             reviewer_model_name=values.get("STUDIO_REVIEWER_MODEL") or None,

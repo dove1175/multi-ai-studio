@@ -61,6 +61,9 @@ services:
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
       GROQ_TIMEOUT_SECONDS: ${GROQ_TIMEOUT_SECONDS:-30}
       GROQ_MAX_COMPLETION_TOKENS: ${GROQ_MAX_COMPLETION_TOKENS:-2048}
+      TIMELY_API_KEY: ${TIMELY_API_KEY:-}
+      TIMELY_MODEL: ${TIMELY_MODEL:-}
+      TIMELY_TIMEOUT_SECONDS: ${TIMELY_TIMEOUT_SECONDS:-120}
     volumes:
       # Protected credentials and stable host identity belong to backend only.
       - chatgpt_auth:/var/lib/multi-ai-studio/chatgpt-auth

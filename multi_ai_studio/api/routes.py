@@ -3,15 +3,16 @@
 from dataclasses import replace
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Query, Request
+from fastapi import APIRouter, Body, Query, Request, Response
 
 from multi_ai_studio.api.errors import ProviderConfigurationError
 from multi_ai_studio.api.schemas import (
     ConversationPageResponse, ConversationResponse, ConversationSummaryResponse,
     CreateConversationRequest, ErrorResponse, HealthResponse, MessageResponse,
-    TurnRequest, TurnResponse,
+    TurnRequest, TurnResponse, TimelyModelCatalog,
 )
 from multi_ai_studio.bootstrap import build_agents, build_service
+from multi_ai_studio.providers.timely import TimelyProvider
 
 router = APIRouter(responses={
     status: {"model": ErrorResponse} for status in (400, 403, 404, 409, 422, 429, 500, 502, 503, 504)
@@ -22,6 +23,17 @@ router = APIRouter(responses={
 def health(request: Request):
     request.app.state.repository.check_connection()
     return HealthResponse(status="ok", storage=request.app.state.settings.storage_id)
+
+
+@router.get("/providers/timely/models", response_model=TimelyModelCatalog, tags=["AI 실행"])
+def timely_models(request: Request, response: Response):
+    settings = request.app.state.settings
+    if not settings.timely_api_key.strip():
+        raise ProviderConfigurationError()
+    response.headers["Cache-Control"] = "no-store"
+    provider = TimelyProvider(settings.timely_api_key,
+                              timeout_seconds=settings.timely_timeout_seconds)
+    return {"models": provider.list_models()}
 
 
 @router.post("/conversations", response_model=ConversationResponse, status_code=201, tags=["대화"])
@@ -70,9 +82,9 @@ def run_turn(conversation_id: UUID, payload: TurnRequest, request: Request):
         )
     except ValueError:
         raise ProviderConfigurationError() from None
-    if ((payload.planner_model is not None and planner != "chatgpt")
-            or (payload.reviewer_model is not None and reviewer != "chatgpt")):
-        raise ValueError("Model overrides require ChatGPT.")
+    if ((payload.planner_model is not None and planner not in ("chatgpt", "timely"))
+            or (payload.reviewer_model is not None and reviewer not in ("chatgpt", "timely"))):
+        raise ValueError("Model overrides require ChatGPT or Timely.")
     if "chatgpt" in selected.required_provider_ids:
         account_id = request.app.state.chatgpt_sessions.authorize_browser(
             request.cookies.get("studio_chatgpt_session"), selected.chatgpt_account_id

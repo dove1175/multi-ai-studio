@@ -42,6 +42,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
 
 // All requests stay on the local frontend origin. No retries or provider fallback.
 export const api = {
+  timelyModels: () => request<{ models: { id: string }[] }>('/providers/timely/models'),
   health: (signal?: AbortSignal) => request<Health>('/health', { signal }),
   list: (offset = 0, signal?: AbortSignal) =>
     request<ConversationPage>(`/conversations?limit=20&offset=${offset}`, { signal }),

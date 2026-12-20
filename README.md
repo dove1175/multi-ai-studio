@@ -9,11 +9,51 @@
 - React + Vite + TypeScript UI로 대화방·이력·질문·에이전트별 모델 선택을 제공합니다.
 - 기본 에이전트는 `planner`와 `reviewer`이며, 뒤에서 실행되는 에이전트는 앞선 응답을 문맥으로 받습니다.
 - `STUDIO_STORAGE=memory|postgres`로 저장소를 선택하고, 저장된 대화 ID로 이어가거나 기록만 조회할 수 있습니다.
-- Mock, Gemini, Groq와 공식 ChatGPT 구독 OAuth Provider를 제공합니다. 무료 등급 지원을 확인한 `gemini-3.1-flash-lite`와 `openai/gpt-oss-120b`만 허용합니다.
+- Mock, Gemini, Groq, 공식 ChatGPT 구독 OAuth와 가천대 Timely 학교 계정 Provider를 제공합니다. Gemini/Groq는 무료 등급 지원을 확인한 `gemini-3.1-flash-lite`와 `openai/gpt-oss-120b`만 허용하며, ChatGPT/Timely는 각 계정의 공식 모델 목록에서 직접 선택합니다.
 - Planner와 Reviewer의 Provider를 각각 지정할 수 있으며, 응답마다 실제 Provider와 모델 정보를 출력·저장합니다.
 - HTTP 호출에는 `httpx`, 설정 파일 읽기에는 `python-dotenv`를 사용하며 테스트 도구는 기존 `unittest`를 유지합니다.
 - Nginx 웹·FastAPI·PostgreSQL 16의 Docker Compose 3-Tier 환경과 대화 기록 영구 저장을 제공합니다. 호스트 개발의 기존 메모리 모드도 유지합니다.
 - 삼국지 디자인·캐릭터 애니메이션, AWS 배포, 유료 API, OpenClaw 및 Kubernetes 배포는 구현하지 않았습니다.
+
+## 가천대 Timely 학교 GPT — 공식 Responses API
+
+기존 Provider 인터페이스와 Planner → Reviewer 실행·원자 저장 흐름에 Provider ID `timely`를 추가했습니다. Mock·Gemini·Groq·ChatGPT OAuth와 PostgreSQL·기존 대화 기록은 유지하며 기본값도 Mock입니다. 별도 OpenAI API 키나 ChatGPT OAuth 토큰을 Timely 인증에 사용하지 않습니다.
+
+| 항목 | 설정/동작 |
+| --- | --- |
+| 공식 Base URL | `https://hello.timelyai.io/api/v2/chat/direct/openai/v1` (고정) |
+| 인증 | 백엔드의 `TIMELY_API_KEY`, `Authorization: Bearer ...` |
+| 모델 조회 | 사용자 클릭 시 백엔드 `GET /providers/timely/models` → 공식 `GET /models` |
+| 생성 | 명시적으로 선택한 모델로 공식 `POST /responses` (Chat Completions 사용 안 함) |
+| 모델 기본값 | 없음. 학교 키의 스페이스·그룹에서 허용한 목록만 사용 |
+| CLI 설정 | `STUDIO_PROVIDER=timely`, `TIMELY_MODEL` 또는 `STUDIO_PLANNER_MODEL`/`STUDIO_REVIEWER_MODEL` |
+| 제한 시간 | `TIMELY_TIMEOUT_SECONDS=120`, 유한한 양수(초), HTTP 네트워크 작업별 타임아웃 |
+
+### 키 준비와 화면 사용
+
+실제 `.env`·`.env.db`를 읽거나 수정하지 않고 새 키를 주입하려면 **사용자가 직접** 현재 PowerShell 세션에서 숨김 입력합니다. 실제 키를 명령행 리터럴·Git·브라우저에 넣지 마세요.
+
+```powershell
+$timelySecret = Read-Host "TIMELY_API_KEY" -AsSecureString
+$env:TIMELY_API_KEY = [System.Net.NetworkCredential]::new("", $timelySecret).Password
+Remove-Variable timelySecret
+```
+
+Compose는 `TIMELY_API_KEY`, `TIMELY_MODEL`, `TIMELY_TIMEOUT_SECONDS`를 **backend에만 런타임 환경 변수로 전달**합니다. frontend·postgres·빌드 인자·이미지에는 키를 전달하지 않습니다. 실행 중인 백엔드에 키를 반영하는 재생성은 사용자가 기존의 올바른 DB 설정으로 직접 진행해야 합니다. 키만 설정해도 실제 AI 호출이 발생하지는 않습니다.
+
+1. Planner 또는 Reviewer의 Provider에서 **Timely · 가천대 학교 GPT**를 선택합니다.
+2. **Timely 학교 모델 목록 조회**를 직접 누릅니다. 페이지 진입이나 Provider 선택만으로 조회하지 않습니다. 이 버튼은 원격 모델 조회이며 텍스트 생성을 실행하지 않습니다.
+3. **Planner Timely 모델**·**Reviewer Timely 모델**에서 각각 목록의 ID를 직접 고릅니다. 두 에이전트에 서로 다른 학교 GPT 모델을 지정하거나 기존 Provider와 혼합할 수 있습니다.
+4. 질문을 입력하고 **협업 실행**을 눌러야 생성합니다. 조회·선택만으로 생성하지 않습니다. 키 누락·목록 오류·빈 목록·미선택 상태에서는 Timely 생성을 진행할 수 없습니다.
+5. 목록 재조회는 기존 선택을 초기화합니다. 생성 직전에도 서버가 같은 키의 공식 목록을 재확인하고, 허용되지 않은 ID는 생성 요청 없이 거부합니다. 각 Timely 에이전트 실행마다 목록 조회 1회와 생성 요청 최대 1회이며 실패한 요청은 재시도하지 않습니다.
+
+`instructions`와 로컬 기록을 포함한 `input`, `store=false`, `stream=false`를 전송합니다. 다른 에이전트의 답변에는 에이전트·Provider·모델 출처를 붙여 사용자 문맥으로 전달하고, 자신의 이전 답변은 assistant 문맥으로 전달합니다. 내장 도구·background·priority/flex·다른 공급사·결제 fallback은 요청하지 않습니다. `status=completed`의 비어 있지 않은 텍스트만 성공 처리하고, 미완료·실패·거절·도구 응답·잘못된 JSON은 턴 전체를 저장하지 않습니다. 제공된 실제 모델명과 입력·출력·추론 토큰 사용량은 기존 메시지 메타데이터에 저장하며, 없는 사용량이나 출력 한도는 추정하지 않습니다. Gemini/Groq 출력 한도는 Timely에 적용하지 않습니다.
+
+**Timely API는 학교 키에 연결된 스페이스 또는 유저 크레딧을 차감합니다. 무료·무제한 사용이나 학교 제공량만의 차감을 앱에서 보장할 수 없습니다.** 사용 전 학교 관리자에게 키의 권한·월 한도·크레딧 정책을 확인하세요. 앱은 크레딧 구매·충전·유료 결제 API를 구현하지 않으며, 한도 초과 시 자동 재시도·모델 전환·자동 이어 쓰기를 하지 않습니다. 앞선 에이전트가 이미 사용한 크레딧은 다음 에이전트 실패로 되돌려지지 않습니다.
+
+인증/권한 실패(401·403)는 안전한 502, 호출 한도(429)는 429, 클라이언트 타임아웃 및 원격 408·504는 504, 연결 실패·기타 HTTP 오류(크레딧 부족 402 포함)·잘못되거나 미완료된 응답은 502로 변환합니다. 키 누락은 503입니다. 원격 오류 본문과 인증 헤더는 화면·로그에 출력하지 않습니다. 리다이렉트와 자동 재시도도 따르지 않습니다.
+
+근거: Timely 공식 [OpenAI SDK/Responses](https://timely-hub.github.io/timely-manual/api/integrations/openai-sdk/), [계정별 모델 목록](https://timely-hub.github.io/timely-manual/api/getting-started/models/), [지원 범위](https://timely-hub.github.io/timely-manual/api/reference/support/), [요금·크레딧](https://timely-hub.github.io/timely-manual/api/reference/pricing/). 실제 학교 키·목록·생성 호출은 자동 검증하지 않았으며 테스트 모델 ID는 모두 모의 값입니다.
 
 ## ChatGPT 구독 계정 연결 — 공식 OAuth
 
@@ -233,7 +273,7 @@ curl -fsS "$base/conversations?limit=20&offset=0"
 
 ### 요청별 Provider 선택
 
-질문 본문의 `provider`, `planner_provider`, `reviewer_provider`는 `mock|gemini|groq` 중 하나입니다. 선택 우선순위는 **요청의 개별 Provider → 요청의 provider → 서버의 개별 환경 설정 → 서버의 STUDIO_PROVIDER**입니다. 요청 설정은 해당 실행에만 적용하며 서버 전역 설정이나 기존 메시지의 출처를 변경하지 않습니다.
+질문 본문의 `provider`, `planner_provider`, `reviewer_provider`는 `mock|gemini|groq|chatgpt|timely` 중 하나입니다. 선택 우선순위는 **요청의 개별 Provider → 요청의 provider → 서버의 개별 환경 설정 → 서버의 STUDIO_PROVIDER**입니다. 요청 설정은 해당 실행에만 적용하며 서버 전역 설정이나 기존 메시지의 출처를 변경하지 않습니다.
 
 ```json
 {
@@ -244,7 +284,7 @@ curl -fsS "$base/conversations?limit=20&offset=0"
 }
 ```
 
-위 예시는 실제 API 사용을 원하는 사용자가 직접 실행하는 설정입니다. 키는 서버의 기존 환경 설정에서만 읽고 HTTP 요청에 넣지 않습니다. 요청 본문에 키·비밀번호·모델명·임의 추가 필드를 보내면 422로 거부합니다. 모델은 기존 무료 등급 허용 목록을 유지하며 유료 모델 전환이나 자동 재시도를 하지 않습니다.
+위 예시는 실제 API 사용을 원하는 사용자가 직접 실행하는 설정입니다. 키는 서버의 기존 환경 설정에서만 읽고 HTTP 요청에 넣지 않습니다. 요청 본문에 키·비밀번호·임의 추가 필드를 보내면 422로 거부합니다. ChatGPT/Timely는 계정 목록에서 고른 모델 ID를 `planner_model`/`reviewer_model`로 받으며, 다른 Provider에는 모델 override를 허용하지 않습니다. Gemini/Groq는 기존 무료 등급 허용 목록을 유지하며 유료 모델 전환이나 자동 재시도를 하지 않습니다.
 
 기본 `mode=collaboration`은 Planner → Reviewer를 실행합니다. `mode=single`은 Planner 하나만 실행하며 사용하지 않는 Reviewer의 API 키는 요구하지 않습니다. single에 `reviewer_provider`를 함께 보내면 422입니다. 서버 기동·대화 생성·목록·기록 조회는 AI Provider를 호출하지 않습니다.
 
@@ -476,7 +516,7 @@ Windows 터미널이나 로그에서 한글이 깨지면 `python -X utf8 -m mult
 
 | 환경 변수 | 기본값 | 역할 |
 | --- | --- | --- |
-| `STUDIO_PROVIDER` | `mock` | 전역 기본값: `mock`, `gemini`, `groq` |
+| `STUDIO_PROVIDER` | `mock` | 전역 기본값: `mock`, `gemini`, `groq`, `chatgpt`, `timely` |
 | `STUDIO_STORAGE` | `memory` | `memory` 또는 `postgres`. DB 접속은 기존 `.env.db` 사용 |
 | `STUDIO_API_PORT` | `8000` | 로컬 FastAPI 포트. 호스트는 127.0.0.1로 고정 |
 | `STUDIO_PLANNER_PROVIDER` | 미지정 | Planner Provider. 미지정·빈 값이면 전역 값 사용 |
@@ -490,6 +530,9 @@ Windows 터미널이나 로그에서 한글이 깨지면 `python -X utf8 -m mult
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | 무료 등급 검증 모델. 현재 이 값만 허용 |
 | `GROQ_TIMEOUT_SECONDS` | `30` | Groq HTTP 네트워크 작업별 타임아웃(초) |
 | `GROQ_MAX_COMPLETION_TOKENS` | `2048` | Groq 요청의 completion 토큰 한도. 정수 1~65,536 |
+| `TIMELY_API_KEY` | 빈 값 | 학교 Timely 키. 선택한 경우에만 필요, backend 전용 |
+| `TIMELY_MODEL` | 미지정 | CLI용 학교 계정 모델 ID. 공식 목록에서 직접 선택 |
+| `TIMELY_TIMEOUT_SECONDS` | `120` | Timely HTTP 네트워크 작업별 타임아웃(초), 유한한 양수 |
 
 시작 시 프로젝트 루트의 `.env`를 자동으로 읽습니다. 우선순위는 **운영체제 환경 변수 → `.env` → 기본값**입니다. 상위 폴더의 다른 `.env`는 검색하지 않으며, 파일을 생성·수정하거나 `os.environ`에 값을 추가하지 않습니다. 값은 직접 읽으며 `${...}` 변수 확장은 하지 않습니다.
 
@@ -613,6 +656,25 @@ $env:GEMINI_MAX_OUTPUT_TOKENS = "2048"
 모든 오류는 원본 응답 본문이나 인증 헤더를 출력하지 않는 메시지로 변환합니다. 자동 재시도와 리다이렉트 추적을 하지 않으며, 오류가 발생한 턴은 저장하지 않습니다. 앞선 에이전트의 외부 요청이 이미 성공했다면 그 사용량까지 되돌리지는 않습니다.
 
 ## 테스트
+
+실제 프로젝트 `.env`·`.env.db`를 열지 않고 외부 HTTP를 차단하는 오프라인 실행기는 다음과 같습니다. 임시 dotenv fixture는 유지하고 PostgreSQL/Compose 통합 테스트는 명시적으로 건너뜁니다.
+
+```powershell
+python -m tests.run_offline
+```
+
+`tests/test_timely.py`는 공식 고정 경로·Bearer 인증·계정별 목록·빈 목록·목록 밖 모델 차단·Responses 본문·사용량·문맥 전달·학교 제공량 Registry 등록·두 모델 선택·원자 저장·인증/429/타임아웃/연결/응답 오류·비밀값 비노출·자동 재시도 금지를 모의 검증합니다. React 테스트도 수동 조회·에이전트별 선택·미선택 차단·오류 후 선택 초기화를 확인합니다. 실제 학교 API나 결제는 호출하지 않습니다.
+
+### 실제 환경 파일 없이 Docker 이미지만 재빌드
+
+테스트 통과 후 아래 Git Bash 명령은 실제 환경 파일을 열지 않고 이미지만 빌드합니다. `POSTGRES_PASSWORD`는 Compose 구문 검증용 더미이며 빌드에 전달하거나 DB에 적용하지 않습니다. **실행용 `up`에 이 더미 설정을 재사용하지 마세요.** 컨테이너·기존 DB·인증 볼륨은 건드리지 않습니다.
+
+```bash
+POSTGRES_PASSWORD=build-only-not-a-runtime-secret COMPOSE_DISABLE_ENV_FILE=1 \
+  docker compose --env-file /dev/null build backend frontend
+```
+
+Windows에서 `/dev/null` 경로 변환을 지원하지 않는 셸은 비밀값이 없는 별도의 빈 임시 파일을 `--env-file`로 지정하세요. 실제 운영 키 주입과 컨테이너 재생성은 사용자가 준비한 기존 DB 설정으로 별도 진행합니다.
 
 ChatGPT 인증/Provider/API 테스트는 실제 계정 대신 시험용 서명 키·토큰·HTTPX MockTransport를 사용합니다. state·nonce·PKCE·OIDC·계정별 앱 세션·DPAPI/파일 권한·원자 교체·동시 refresh 회전·revocation·모델 목록·SSE 완료/미완료·늦은 한도 오류를 확인합니다. PostgreSQL 활성화 시 모의 ChatGPT 응답의 실제 DB 저장·재생성 후 복원도 검사합니다. React 테스트는 수동 로그인 링크·구독 설정 확인·모델/계정 전환·해제 후 요청 중지와 기존 Mock/Gemini/Groq UI를 확인합니다.
 

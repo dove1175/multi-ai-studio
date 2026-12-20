@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-ProviderName = Literal["mock", "gemini", "groq", "chatgpt"]
+ProviderName = Literal["mock", "gemini", "groq", "chatgpt", "timely"]
 
 
 class PublicModel(BaseModel):
@@ -15,6 +15,14 @@ class PublicModel(BaseModel):
 
 class CreateConversationRequest(PublicModel):
     pass
+
+
+class TimelyModel(PublicModel):
+    id: str
+
+
+class TimelyModelCatalog(PublicModel):
+    models: list[TimelyModel]
 
 
 class TurnRequest(PublicModel):

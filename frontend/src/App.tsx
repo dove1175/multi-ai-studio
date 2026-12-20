@@ -38,6 +38,36 @@ export default function App() {
   const [plannerModel, setPlannerModel] = useState('');
   const [reviewerModel, setReviewerModel] = useState('');
   const [authRefresh, setAuthRefresh] = useState(0);
+  const [timelyModels, setTimelyModels] = useState<{ id: string }[]>([]);
+  const [timelyLoading, setTimelyLoading] = useState(false);
+  const [timelyError, setTimelyError] = useState<string | null>(null);
+  const [plannerTimelyModel, setPlannerTimelyModel] = useState('');
+  const [reviewerTimelyModel, setReviewerTimelyModel] = useState('');
+  const timelyLock = useRef(false);
+  const usesTimely = planner === 'timely' || reviewer === 'timely';
+  const timelySelectionValid = !usesTimely || (!timelyLoading
+    && (planner !== 'timely' || timelyModels.some((model) => model.id === plannerTimelyModel))
+    && (reviewer !== 'timely' || timelyModels.some((model) => model.id === reviewerTimelyModel)));
+
+  async function refreshTimelyModels() {
+    if (timelyLock.current) return;
+    timelyLock.current = true;
+    setTimelyLoading(true);
+    setTimelyError(null);
+    // A failed refresh must not leave an old catalog usable.
+    setTimelyModels([]);
+    setPlannerTimelyModel('');
+    setReviewerTimelyModel('');
+    try {
+      const catalog = await api.timelyModels();
+      setTimelyModels(catalog.models);
+    } catch (failure) {
+      setTimelyError(describeError(failure));
+    } finally {
+      setTimelyLoading(false);
+      timelyLock.current = false;
+    }
+  }
   const previousChatGPTAccount = useRef<string | null>(null);
   const onChatGPTChange = useCallback((next: ChatGPTCapabilities) => {
     const changedAccount = previousChatGPTAccount.current !== next.accountId;
@@ -141,7 +171,7 @@ export default function App() {
 
   async function sendQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (lock.current || !conversation || !prompt.trim() || !chatgptSelectionValid) return;
+    if (lock.current || !conversation || !prompt.trim() || !chatgptSelectionValid || !timelySelectionValid) return;
     lock.current = true;
     setPending('send');
     setError(null);
@@ -154,6 +184,8 @@ export default function App() {
         planner_provider: planner, reviewer_provider: reviewer,
         ...(planner === 'chatgpt' ? { planner_model: plannerModel } : {}),
         ...(reviewer === 'chatgpt' ? { reviewer_model: reviewerModel } : {}),
+        ...(planner === 'timely' ? { planner_model: plannerTimelyModel } : {}),
+        ...(reviewer === 'timely' ? { reviewer_model: reviewerTimelyModel } : {}),
         ...(usesChatGPT && chatgpt.accountId ? { chatgpt_account_id: chatgpt.accountId } : {}),
       });
       setPrompt('');
@@ -256,6 +288,31 @@ export default function App() {
                 요청마다 필요한 이전 문맥을 전달하며, 완료되지 않은 스트림은 저장하지 않습니다.</p>
               {!chatgptSelectionValid && <p className="inline-error">계정 연결·구독 설정과 각 ChatGPT 모델 선택을 확인해 주세요.</p>}
             </div>}
+            {usesTimely && <div className="chatgpt-models">
+              <button type="button" className="secondary" disabled={busy || timelyLoading}
+                onClick={() => void refreshTimelyModels()}>
+                {timelyLoading ? '학교 모델 조회 중…' : 'Timely 학교 모델 목록 조회'}
+              </button>
+              {timelyError && <p className="inline-error" role="alert">{timelyError}</p>}
+              {!timelyLoading && !timelyError && timelyModels.length === 0
+                && <p className="muted">목록을 직접 조회해 주세요. 사용 가능한 모델이 없으면 학교 관리자에게 문의하세요.</p>}
+              {planner === 'timely' && <label>Planner Timely 모델
+                <select value={plannerTimelyModel} disabled={busy || timelyLoading}
+                  onChange={(event) => setPlannerTimelyModel(event.target.value)}>
+                  <option value="">학교 모델 목록에서 선택</option>
+                  {timelyModels.map((model) => <option key={model.id} value={model.id}>{model.id}</option>)}
+                </select>
+              </label>}
+              {reviewer === 'timely' && <label>Reviewer Timely 모델
+                <select value={reviewerTimelyModel} disabled={busy || timelyLoading}
+                  onChange={(event) => setReviewerTimelyModel(event.target.value)}>
+                  <option value="">학교 모델 목록에서 선택</option>
+                  {timelyModels.map((model) => <option key={model.id} value={model.id}>{model.id}</option>)}
+                </select>
+              </label>}
+              <p className="setting-note">학교 키에 연결된 스페이스·유저 크레딧이 차감됩니다. 사용 전 학교 관리자의 권한·한도 정책을 확인하세요. 무료·무제한을 보장하지 않습니다.
+                목록 조회는 생성을 실행하지 않으며 모델을 자동 선택하지 않습니다. API 키는 백엔드에서만 사용합니다.</p>
+            </div>}
             <p className="setting-note">기본값은 Mock입니다. 선택한 모델은 다음 질문부터 적용됩니다. Gemini와 GPT-OSS의 키는 백엔드 설정을 사용합니다.</p>
           </section>
 
@@ -291,7 +348,7 @@ export default function App() {
                 placeholder="예: 클라우드 포트폴리오 구축 계획을 제안하고 검토해 줘" aria-describedby="prompt-help" />
               <div className="composer-footer">
                 <p id="prompt-help">{prompt.length.toLocaleString('ko-KR')} / 16,000자 · 현재 대화의 이전 문맥을 함께 전달합니다.</p>
-                <button className="primary" type="submit" disabled={!conversation || busy || !prompt.trim() || !chatgptSelectionValid}>
+                <button className="primary" type="submit" disabled={!conversation || busy || !prompt.trim() || !chatgptSelectionValid || !timelySelectionValid}>
                   {pending === 'send' ? '답변 생성 중…' : '협업 실행'}
                 </button>
               </div>

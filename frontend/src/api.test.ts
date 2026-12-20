@@ -9,6 +9,17 @@ function json(data: unknown, status = 200) {
 beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal('fetch', fetchMock); });
 
 describe('FastAPI 클라이언트', () => {
+  it('Timely 목록은 키·인증 헤더 없이 로컬 백엔드에서만 조회한다', async () => {
+    const catalog = { models: [{ id: 'test-school-model' }] };
+    fetchMock.mockResolvedValue(json(catalog));
+    expect(await api.timelyModels()).toEqual(catalog);
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/providers/timely/models', expect.objectContaining({
+      credentials: 'omit', redirect: 'error',
+    }));
+    expect(fetchMock.mock.calls[0][1]?.headers).toBeUndefined();
+    expect(fetchMock.mock.calls[0][1]?.body).toBeUndefined();
+  });
+
   it('상대 /api 경로로 조회하고 쿠키·인증 정보나 리다이렉트를 사용하지 않는다', async () => {
     fetchMock.mockResolvedValue(json(room()));
     expect(await api.get(ROOM_ID)).toEqual(room());

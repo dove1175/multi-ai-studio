@@ -9,7 +9,7 @@ import type { TurnResponse } from './types';
 
 vi.mock('./api', async (importOriginal) => ({
   ...await importOriginal<typeof import('./api')>(),
-  api: { health: vi.fn(), list: vi.fn(), get: vi.fn(), create: vi.fn(), run: vi.fn() },
+  api: { health: vi.fn(), list: vi.fn(), get: vi.fn(), create: vi.fn(), run: vi.fn(), timelyModels: vi.fn() },
 }));
 
 vi.mock('./components/ChatGPTConnectionPanel', () => ({ ChatGPTConnectionPanel: () => null }));
@@ -25,6 +25,7 @@ beforeEach(() => {
   vi.mocked(api.create).mockResolvedValue(room());
   vi.mocked(api.get).mockResolvedValue(room([question, plannerAnswer, reviewerAnswer]));
   vi.mocked(api.run).mockResolvedValue(result);
+  vi.mocked(api.timelyModels).mockResolvedValue({ models: [{ id: 'test-school-plan' }, { id: 'test-school-review' }] });
 });
 
 async function createRoom() {
@@ -36,6 +37,53 @@ async function createRoom() {
 }
 
 describe('협업 화면', () => {
+  it('학교 모델 목록이 비어 있으면 생성하지 않고 관리자 안내를 표시한다', async () => {
+    vi.mocked(api.timelyModels).mockResolvedValueOnce({ models: [] });
+    const user = await createRoom();
+    await user.selectOptions(screen.getByLabelText('Planner 모델'), 'timely');
+    await user.click(screen.getByRole('button', { name: 'Timely 학교 모델 목록 조회' }));
+    expect(await screen.findByText(/사용 가능한 모델이 없으면 학교 관리자/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('질문'), '학교 질문');
+    expect(screen.getByRole('button', { name: '협업 실행' })).toBeDisabled();
+    expect(api.run).not.toHaveBeenCalled();
+    expect(api.timelyModels).toHaveBeenCalledTimes(1);
+  });
+
+  it('Timely는 수동 조회 후 두 학교 모델을 별도로 선택하며 생성은 명시적으로 한 번만 실행한다', async () => {
+    const user = await createRoom();
+    await user.selectOptions(screen.getByLabelText('Planner 모델'), 'timely');
+    await user.selectOptions(screen.getByLabelText('Reviewer 모델'), 'timely');
+    await user.type(screen.getByLabelText('질문'), '학교 모델 검토');
+    expect(api.timelyModels).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '협업 실행' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Timely 학교 모델 목록 조회' }));
+    expect(api.run).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Planner Timely 모델')).toHaveValue('');
+    await user.selectOptions(screen.getByLabelText('Planner Timely 모델'), 'test-school-plan');
+    expect(screen.getByRole('button', { name: '협업 실행' })).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText('Reviewer Timely 모델'), 'test-school-review');
+    await user.click(screen.getByRole('button', { name: '협업 실행' }));
+    expect(api.run).toHaveBeenCalledExactlyOnceWith(ROOM_ID, {
+      prompt: '학교 모델 검토', mode: 'collaboration', planner_provider: 'timely', reviewer_provider: 'timely',
+      planner_model: 'test-school-plan', reviewer_model: 'test-school-review',
+    });
+  });
+
+  it.each([['provider_authentication_error', 502], ['provider_rate_limit', 429], ['provider_timeout', 504], ['provider_response_error', 502]])(
+    'Timely 목록 오류 %s 후 자동 재조회하지 않고 이전 선택을 무효화한다', async (code, status) => {
+      const user = await createRoom();
+      await user.selectOptions(screen.getByLabelText('Planner 모델'), 'timely');
+      await user.click(screen.getByRole('button', { name: 'Timely 학교 모델 목록 조회' }));
+      await user.selectOptions(screen.getByLabelText('Planner Timely 모델'), 'test-school-plan');
+      vi.mocked(api.timelyModels).mockRejectedValueOnce(new ApiError('학교 모델 조회 실패', code, status));
+      await user.click(screen.getByRole('button', { name: 'Timely 학교 모델 목록 조회' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(code);
+      expect(screen.getByLabelText('Planner Timely 모델')).toHaveValue('');
+      expect(api.timelyModels).toHaveBeenCalledTimes(2);
+      expect(api.run).not.toHaveBeenCalled();
+    },
+  );
+
   it('Mock을 기본으로 두고 페이지 진입만으로 AI를 실행하거나 방을 만들지 않는다', async () => {
     render(<App />);
     expect(await screen.findByText('백엔드 연결됨 · PostgreSQL')).toBeInTheDocument();

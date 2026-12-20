@@ -46,6 +46,7 @@ class Role(StrEnum):
 class ProviderCost(StrEnum):
     FREE = "free"
     CHATGPT_PLAN = "chatgpt_plan"
+    SCHOOL_QUOTA = "school_quota"
     PAID = "paid"
     UNKNOWN = "unknown"
 
