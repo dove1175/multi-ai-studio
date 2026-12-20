@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, describeError, isAborted } from './api';
 import { MessageCard, formatTime } from './components/MessageCard';
 import { ChatGPTConnectionPanel } from './components/ChatGPTConnectionPanel';
+import { TimelyModelPanel } from './components/TimelyModelPanel';
+import { useTimelyCatalog } from './hooks/useTimelyCatalog';
 import { PROVIDERS, type Conversation, type ConversationSummary, type Health, type Message, type Provider, type ChatGPTCapabilities } from './types';
 
 function rememberConversation(id: string) {
@@ -38,6 +40,8 @@ export default function App() {
   const [plannerModel, setPlannerModel] = useState('');
   const [reviewerModel, setReviewerModel] = useState('');
   const [authRefresh, setAuthRefresh] = useState(0);
+  const schoolGemini = useTimelyCatalog(api.timelyGeminiModels, planner === 'timely_gemini', reviewer === 'timely_gemini');
+  const schoolSolar = useTimelyCatalog(api.timelySolarModels, planner === 'timely_solar', reviewer === 'timely_solar');
   const [timelyModels, setTimelyModels] = useState<{ id: string }[]>([]);
   const [timelyLoading, setTimelyLoading] = useState(false);
   const [timelyError, setTimelyError] = useState<string | null>(null);
@@ -200,7 +204,8 @@ export default function App() {
 
   async function sendQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (lock.current || !conversation || !prompt.trim() || !chatgptSelectionValid || !timelySelectionValid || !claudeSelectionValid) return;
+    if (lock.current || !conversation || !prompt.trim() || !chatgptSelectionValid || !timelySelectionValid
+      || !claudeSelectionValid || !schoolGemini.valid || !schoolSolar.valid) return;
     lock.current = true;
     setPending('send');
     setError(null);
@@ -217,6 +222,10 @@ export default function App() {
         ...(reviewer === 'timely' ? { reviewer_model: reviewerTimelyModel } : {}),
         ...(planner === 'timely_claude' ? { planner_model: plannerClaudeModel } : {}),
         ...(reviewer === 'timely_claude' ? { reviewer_model: reviewerClaudeModel } : {}),
+        ...(planner === 'timely_gemini' ? { planner_model: schoolGemini.plannerModel } : {}),
+        ...(reviewer === 'timely_gemini' ? { reviewer_model: schoolGemini.reviewerModel } : {}),
+        ...(planner === 'timely_solar' ? { planner_model: schoolSolar.plannerModel } : {}),
+        ...(reviewer === 'timely_solar' ? { reviewer_model: schoolSolar.reviewerModel } : {}),
         ...(usesChatGPT && chatgpt.accountId ? { chatgpt_account_id: chatgpt.accountId } : {}),
       });
       setPrompt('');
@@ -369,7 +378,9 @@ export default function App() {
               <p className="setting-note">GPT와 같은 학교 Timely 키를 백엔드에서만 사용합니다. 스페이스·유저 크레딧이 차감될 수 있으므로 학교 관리자의 권한·한도 정책을 확인하세요.
                 목록과 선택은 GPT와 분리되며 자동 생성·자동 재시도·자동 이어 쓰기는 하지 않습니다.</p>
             </div>}
-            <p className="setting-note">기본값은 Mock입니다. 선택한 모델은 다음 질문부터 적용됩니다. Gemini와 GPT-OSS의 키는 백엔드 설정을 사용합니다.</p>
+            <TimelyModelPanel name="Gemini" catalog={schoolGemini} disabled={busy} />
+            <TimelyModelPanel name="Solar" catalog={schoolSolar} disabled={busy} />
+            <p className="setting-note">기본값은 Mock입니다. 선택한 모델은 다음 질문부터 적용됩니다. 직접 연결 Gemini·GPT-OSS와 학교 Timely의 키는 백엔드 설정을 사용합니다.</p>
           </section>
 
           <section className="conversation-panel" aria-labelledby="conversation-title" aria-busy={busy}>
@@ -404,7 +415,8 @@ export default function App() {
                 placeholder="예: 클라우드 포트폴리오 구축 계획을 제안하고 검토해 줘" aria-describedby="prompt-help" />
               <div className="composer-footer">
                 <p id="prompt-help">{prompt.length.toLocaleString('ko-KR')} / 16,000자 · 현재 대화의 이전 문맥을 함께 전달합니다.</p>
-                <button className="primary" type="submit" disabled={!conversation || busy || !prompt.trim() || !chatgptSelectionValid || !timelySelectionValid || !claudeSelectionValid}>
+                <button className="primary" type="submit" disabled={!conversation || busy || !prompt.trim() || !chatgptSelectionValid
+                  || !timelySelectionValid || !claudeSelectionValid || !schoolGemini.valid || !schoolSolar.valid}>
                   {pending === 'send' ? '답변 생성 중…' : '협업 실행'}
                 </button>
               </div>

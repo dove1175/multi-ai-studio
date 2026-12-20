@@ -47,6 +47,8 @@ class ProviderOutputLimitError(ProviderResponseError):
         setting = {
             "groq": "GROQ_MAX_COMPLETION_TOKENS",
             "timely_claude": "TIMELY_CLAUDE_MAX_TOKENS",
+            "timely_gemini": "TIMELY_GEMINI_MAX_OUTPUT_TOKENS",
+            "timely_solar": "TIMELY_SOLAR_MAX_TOKENS",
         }.get(provider_id, "GEMINI_MAX_OUTPUT_TOKENS")
         super().__init__(
             f"{provider_id} 토큰 한도로 응답 본문이 생성되지 않았습니다 "

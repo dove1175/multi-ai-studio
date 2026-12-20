@@ -1,4 +1,4 @@
-export type Provider = 'mock' | 'gemini' | 'groq' | 'chatgpt' | 'timely' | 'timely_claude';
+export type Provider = 'mock' | 'gemini' | 'groq' | 'chatgpt' | 'timely' | 'timely_claude' | 'timely_gemini' | 'timely_solar';
 
 export interface Message {
   message_id: string;
@@ -89,4 +89,6 @@ export const PROVIDERS: ReadonlyArray<{ value: Provider; label: string }> = [
   { value: 'groq', label: 'GPT-OSS (Groq) · openai/gpt-oss-120b' },
   { value: 'timely', label: 'Timely · 가천대 학교 GPT' },
   { value: 'timely_claude', label: 'Timely · 가천대 학교 Claude' },
+  { value: 'timely_gemini', label: 'Timely · 가천대 학교 Gemini' },
+  { value: 'timely_solar', label: 'Timely · 가천대 학교 Solar' },
 ];

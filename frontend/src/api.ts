@@ -44,6 +44,8 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
 export const api = {
   timelyModels: () => request<{ models: { id: string }[] }>('/providers/timely/models'),
   timelyClaudeModels: () => request<{ models: { id: string }[] }>('/providers/timely_claude/models'),
+  timelyGeminiModels: () => request<{ models: { id: string }[] }>('/providers/timely_gemini/models'),
+  timelySolarModels: () => request<{ models: { id: string }[] }>('/providers/timely_solar/models'),
   health: (signal?: AbortSignal) => request<Health>('/health', { signal }),
   list: (offset = 0, signal?: AbortSignal) =>
     request<ConversationPage>(`/conversations?limit=20&offset=${offset}`, { signal }),

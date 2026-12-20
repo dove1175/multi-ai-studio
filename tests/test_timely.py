@@ -243,6 +243,9 @@ class TimelyTests(unittest.TestCase):
         self.assertIn("TIMELY_API_KEY: ${TIMELY_API_KEY:-}", backend)
         self.assertIn("TIMELY_CLAUDE_MODEL: ${TIMELY_CLAUDE_MODEL:-}", backend)
         self.assertIn("TIMELY_CLAUDE_MAX_TOKENS: ${TIMELY_CLAUDE_MAX_TOKENS:-2048}", backend)
+        for setting, default in (("TIMELY_GEMINI_MODEL", ""), ("TIMELY_GEMINI_MAX_OUTPUT_TOKENS", "2048"),
+                                 ("TIMELY_SOLAR_MODEL", ""), ("TIMELY_SOLAR_MAX_TOKENS", "2048")):
+            self.assertIn(f"{setting}: ${{{setting}:-{default}}}", backend)
         self.assertNotIn("TIMELY", postgres)
         self.assertNotIn("TIMELY", frontend)
         self.assertNotIn("args:", compose)

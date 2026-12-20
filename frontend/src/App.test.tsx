@@ -9,7 +9,8 @@ import type { TurnResponse } from './types';
 
 vi.mock('./api', async (importOriginal) => ({
   ...await importOriginal<typeof import('./api')>(),
-  api: { health: vi.fn(), list: vi.fn(), get: vi.fn(), create: vi.fn(), run: vi.fn(), timelyModels: vi.fn(), timelyClaudeModels: vi.fn() },
+  api: { health: vi.fn(), list: vi.fn(), get: vi.fn(), create: vi.fn(), run: vi.fn(), timelyModels: vi.fn(), timelyClaudeModels: vi.fn(),
+    timelyGeminiModels: vi.fn(), timelySolarModels: vi.fn() },
 }));
 
 vi.mock('./components/ChatGPTConnectionPanel', () => ({ ChatGPTConnectionPanel: () => null }));
@@ -27,6 +28,8 @@ beforeEach(() => {
   vi.mocked(api.run).mockResolvedValue(result);
   vi.mocked(api.timelyModels).mockResolvedValue({ models: [{ id: 'test-school-plan' }, { id: 'test-school-review' }] });
   vi.mocked(api.timelyClaudeModels).mockResolvedValue({ models: [{ id: 'test-school-claude' }, { id: 'test-school-claude-other' }] });
+  vi.mocked(api.timelyGeminiModels).mockResolvedValue({ models: [{ id: 'test-school-gemini' }, { id: 'test-school-gemini-other' }] });
+  vi.mocked(api.timelySolarModels).mockResolvedValue({ models: [{ id: 'test-school-solar' }, { id: 'test-school-solar-other' }] });
 });
 
 async function createRoom() {
@@ -38,6 +41,118 @@ async function createRoom() {
 }
 
 describe('협업 화면', () => {
+  it.each([['Gemini', 'Solar'], ['Solar', 'Gemini']] as const)(
+    '학교 %s Planner와 %s Reviewer는 수동 조회 후에만 실행한다', async (left, right) => {
+      const user = await createRoom();
+      const planner = `timely_${left.toLowerCase()}`;
+      const reviewer = `timely_${right.toLowerCase()}`;
+      await user.selectOptions(screen.getByLabelText('Planner 모델'), planner);
+      await user.selectOptions(screen.getByLabelText('Reviewer 모델'), reviewer);
+      await user.type(screen.getByLabelText('질문'), '학교 협업');
+      expect(api.timelyGeminiModels).not.toHaveBeenCalled();
+      expect(api.timelySolarModels).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: `Timely ${left} 학교 모델 목록 조회` }));
+      await user.click(screen.getByRole('button', { name: `Timely ${right} 학교 모델 목록 조회` }));
+      expect(screen.getByLabelText(`Planner Timely ${left} 모델`)).toHaveValue('');
+      expect(screen.getByRole('button', { name: '협업 실행' })).toBeDisabled();
+      await user.selectOptions(screen.getByLabelText(`Planner Timely ${left} 모델`), `test-school-${left.toLowerCase()}`);
+      expect(screen.getByRole('button', { name: '협업 실행' })).toBeDisabled();
+      await user.selectOptions(screen.getByLabelText(`Reviewer Timely ${right} 모델`), `test-school-${right.toLowerCase()}`);
+      await user.click(screen.getByRole('button', { name: '협업 실행' }));
+      expect(api.run).toHaveBeenCalledExactlyOnceWith(ROOM_ID, {
+        prompt: '학교 협업', mode: 'collaboration', planner_provider: planner, reviewer_provider: reviewer,
+        planner_model: `test-school-${left.toLowerCase()}`, reviewer_model: `test-school-${right.toLowerCase()}`,
+      });
+    },
+  );
+
+  it.each(['Gemini', 'Solar'] as const)('학교 %s의 두 에이전트에 별도 모델을 보내고 사용량·잘림을 표시한다', async (name) => {
+    const user = await createRoom();
+    const provider = name === 'Gemini' ? 'timely_gemini' : 'timely_solar';
+    const model = `test-school-${name.toLowerCase()}`;
+    await user.selectOptions(screen.getByLabelText('Planner 모델'), provider);
+    await user.selectOptions(screen.getByLabelText('Reviewer 모델'), provider);
+    await user.click(screen.getByRole('button', { name: `Timely ${name} 학교 모델 목록 조회` }));
+    await user.selectOptions(screen.getByLabelText(`Planner Timely ${name} 모델`), model);
+    await user.selectOptions(screen.getByLabelText(`Reviewer Timely ${name} 모델`), model + '-other');
+    const reason = name === 'Gemini' ? 'MAX_TOKENS' : 'length';
+    const answer = message({ provider_id: provider, model_name: model, finish_reason: reason,
+      is_truncated: true, output_token_limit: 2048, prompt_tokens: 31, completion_tokens: 17,
+      reasoning_tokens: name === 'Gemini' ? 5 : null });
+    vi.mocked(api.run).mockResolvedValue({ ...result, messages: [answer, reviewerAnswer], warnings: ['응답 잘림'] });
+    vi.mocked(api.get).mockResolvedValue(room([question, answer, reviewerAnswer]));
+    await user.type(screen.getByLabelText('질문'), 'q');
+    await user.click(screen.getByRole('button', { name: '협업 실행' }));
+    expect(api.run).toHaveBeenCalledExactlyOnceWith(ROOM_ID, { prompt: 'q', mode: 'collaboration',
+      planner_provider: provider, reviewer_provider: provider, planner_model: model, reviewer_model: model + '-other' });
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(screen.getByLabelText('Planner 메시지')).toHaveTextContent('31');
+    expect(screen.getByText(/응답 잘림 · 토큰 한도/)).toBeInTheDocument();
+  });
+
+  it.each(['Gemini', 'Solar'] as const)('학교 %s 재조회 오류는 해당 선택만 비운다', async (name) => {
+    const user = await createRoom();
+    const provider = name === 'Gemini' ? 'timely_gemini' : 'timely_solar';
+    const fetchModels = name === 'Gemini' ? api.timelyGeminiModels : api.timelySolarModels;
+    await user.selectOptions(screen.getByLabelText('Planner 모델'), 'timely');
+    await user.selectOptions(screen.getByLabelText('Reviewer 모델'), provider);
+    await user.click(screen.getByRole('button', { name: 'Timely 학교 모델 목록 조회' }));
+    await user.selectOptions(screen.getByLabelText('Planner Timely 모델'), 'test-school-plan');
+    await user.click(screen.getByRole('button', { name: `Timely ${name} 학교 모델 목록 조회` }));
+    await user.selectOptions(screen.getByLabelText(`Reviewer Timely ${name} 모델`), `test-school-${name.toLowerCase()}`);
+    for (const [code, status] of [['provider_authentication_error', 502], ['provider_rate_limit', 429], ['provider_timeout', 504]] as const) {
+      vi.mocked(fetchModels).mockRejectedValueOnce(new ApiError('학교 모델 조회 실패', code, status));
+      await user.click(screen.getByRole('button', { name: `Timely ${name} 학교 모델 목록 조회` }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(code);
+      expect(screen.getByLabelText(`Reviewer Timely ${name} 모델`)).toHaveValue('');
+      expect(screen.getByLabelText('Planner Timely 모델')).toHaveValue('test-school-plan');
+    }
+    expect(fetchModels).toHaveBeenCalledTimes(4);
+    expect(api.run).not.toHaveBeenCalled();
+  });
+
+  it.each(['Gemini', 'Solar'] as const)('빈 학교 %s 목록은 실행을 막는다', async (name) => {
+    const fetchModels = name === 'Gemini' ? api.timelyGeminiModels : api.timelySolarModels;
+    vi.mocked(fetchModels).mockResolvedValueOnce({ models: [] });
+    const user = await createRoom();
+    await user.selectOptions(screen.getByLabelText('Planner 모델'), name === 'Gemini' ? 'timely_gemini' : 'timely_solar');
+    await user.click(screen.getByRole('button', { name: `Timely ${name} 학교 모델 목록 조회` }));
+    expect(await screen.findByText(new RegExp(`${name} 목록을 직접 조회`))).toBeInTheDocument();
+    await user.type(screen.getByLabelText('질문'), 'q');
+    expect(screen.getByRole('button', { name: '협업 실행' })).toBeDisabled();
+    expect(api.run).not.toHaveBeenCalled();
+  });
+
+  it.each(['Gemini', 'Solar'] as const)('학교 %s 조회 중 중복 클릭을 막는다', async (name) => {
+    const fetchModels = name === 'Gemini' ? api.timelyGeminiModels : api.timelySolarModels;
+    let resolve!: (value: { models: { id: string }[] }) => void;
+    vi.mocked(fetchModels).mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+    const user = await createRoom();
+    await user.selectOptions(screen.getByLabelText('Planner 모델'), name === 'Gemini' ? 'timely_gemini' : 'timely_solar');
+    await user.dblClick(screen.getByRole('button', { name: `Timely ${name} 학교 모델 목록 조회` }));
+    expect(fetchModels).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: `학교 ${name} 모델 조회 중…` })).toBeDisabled();
+    await act(async () => resolve({ models: [{ id: `test-school-${name.toLowerCase()}` }] }));
+    expect(screen.getByLabelText(`Planner Timely ${name} 모델`)).toHaveValue('');
+    expect(api.run).not.toHaveBeenCalled();
+  });
+
+  it('직접 Gemini와 학교 Gemini·Solar의 모델 선택을 섞어 보내지 않는다', async () => {
+    const user = await createRoom();
+    await user.selectOptions(screen.getByLabelText('Planner 모델'), 'gemini');
+    await user.type(screen.getByLabelText('질문'), 'q');
+    expect(api.timelyGeminiModels).not.toHaveBeenCalled();
+    await user.selectOptions(screen.getByLabelText('Planner 모델'), 'timely_gemini');
+    expect(screen.getByRole('button', { name: '협업 실행' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Timely Gemini 학교 모델 목록 조회' }));
+    await user.selectOptions(screen.getByLabelText('Planner Timely Gemini 모델'), 'test-school-gemini');
+    await user.selectOptions(screen.getByLabelText('Planner 모델'), 'timely_solar');
+    expect(screen.getByLabelText('Planner Timely Solar 모델')).toHaveValue('');
+    expect(screen.getByRole('button', { name: '협업 실행' })).toBeDisabled();
+    expect(api.timelySolarModels).not.toHaveBeenCalled();
+    expect(api.run).not.toHaveBeenCalled();
+  });
+
   it.each([['timely', 'timely_claude'], ['timely_claude', 'timely']] as const)(
     'Planner %s와 Reviewer %s를 별도 목록에서 선택한다', async (planner, reviewer) => {
       const user = await createRoom();

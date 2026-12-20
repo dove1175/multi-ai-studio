@@ -9,7 +9,7 @@
 - React + Vite + TypeScript UI로 대화방·이력·질문·에이전트별 모델 선택을 제공합니다.
 - 기본 에이전트는 `planner`와 `reviewer`이며, 뒤에서 실행되는 에이전트는 앞선 응답을 문맥으로 받습니다.
 - `STUDIO_STORAGE=memory|postgres`로 저장소를 선택하고, 저장된 대화 ID로 이어가거나 기록만 조회할 수 있습니다.
-- Mock, Gemini, Groq, 공식 ChatGPT 구독 OAuth와 가천대 Timely 학교 GPT·Claude Provider를 제공합니다. Gemini/Groq는 무료 등급 지원을 확인한 `gemini-3.1-flash-lite`와 `openai/gpt-oss-120b`만 허용하며, ChatGPT/Timely는 각 계정의 공식 모델 목록에서 직접 선택합니다.
+- Mock, 직접 연결 Gemini, Groq, 공식 ChatGPT 구독 OAuth와 가천대 Timely 학교 GPT·Claude·Gemini·Solar Provider를 제공합니다. 직접 연결 Gemini/Groq는 무료 등급 지원을 확인한 `gemini-3.1-flash-lite`와 `openai/gpt-oss-120b`만 허용하며, ChatGPT/Timely는 각 계정의 공식 모델 목록에서 직접 선택합니다.
 - Planner와 Reviewer의 Provider를 각각 지정할 수 있으며, 응답마다 실제 Provider와 모델 정보를 출력·저장합니다.
 - HTTP 호출에는 `httpx`, 설정 파일 읽기에는 `python-dotenv`를 사용하며 테스트 도구는 기존 `unittest`를 유지합니다.
 - Nginx 웹·FastAPI·PostgreSQL 16의 Docker Compose 3-Tier 환경과 대화 기록 영구 저장을 제공합니다. 호스트 개발의 기존 메모리 모드도 유지합니다.
@@ -84,6 +84,87 @@ Claude는 Provider ID **`timely_claude`**로 GPT(`timely`)와 구분합니다. *
 **학교 크레딧 차감 및 무료·무제한을 보장하지 않는 주의사항은 GPT와 동일합니다.** 401/403·429·타임아웃·기타 응답 오류는 위 GPT와 같은 안전한 오류 정책을 사용합니다. Claude용 모델·한도 설정도 Compose의 backend 런타임에만 추가하고 키는 frontend·postgres·빌드에 전달하지 않습니다. 실제 환경 파일이나 DB 볼륨을 변경하지 않습니다.
 
 근거: Timely 공식 [Anthropic SDK](https://timely-hub.github.io/timely-manual/api/integrations/anthropic-sdk/), Anthropic 공식 [모델 조회](https://platform.claude.com/docs/en/api/models/list)·[Messages](https://platform.claude.com/docs/en/api/messages/create). 실제 학교 Claude 모델 접근·생성은 자동 테스트하지 않았습니다.
+
+## 가천대 Timely 학교 Gemini·Solar
+
+학교 Gemini(`timely_gemini`)와 Solar(`timely_solar`)도 **기존 `TIMELY_API_KEY` 하나**를 재사용합니다. 직접 연결 Gemini(`gemini`, `GEMINI_API_KEY`)와는 별도 Provider이며 기존 무료 등급 제한을 바꾸지 않습니다. 별도 Google/Upstage 키나 OAuth 로그인을 요구하지 않습니다.
+
+| 항목 | 학교 Gemini | 학교 Solar(Upstage) |
+| --- | --- | --- |
+| 고정 Base URL | `https://hello.timelyai.io/api/v2/chat/direct/google` | `https://hello.timelyai.io/api/v2/chat/direct/upstage/v1` |
+| 인증 | `x-goog-api-key: TIMELY_API_KEY` | `Authorization: Bearer TIMELY_API_KEY` |
+| 로컬 모델 조회 | `GET /providers/timely_gemini/models` | `GET /providers/timely_solar/models` |
+| 원격 모델 조회 | `GET /v1beta/models` | `GET /models` |
+| 원격 생성 | `POST /v1beta/models/{id}:generateContent` | `POST /chat/completions` |
+| 기본 모델 설정 | `TIMELY_GEMINI_MODEL` (기본값 없음) | `TIMELY_SOLAR_MODEL` (기본값 없음) |
+| 출력 예산 설정 | `TIMELY_GEMINI_MAX_OUTPUT_TOKENS=2048` | `TIMELY_SOLAR_MAX_TOKENS=2048` |
+
+두 Provider 모두 `TIMELY_TIMEOUT_SECONDS=120`을 공유하고, 출력 예산의 **앱 검증 범위는 정수 1~65,536**입니다. 실제 모델별 최대 예산·권한·크레딧은 서버 정책이 결정합니다. 기존 `GEMINI_MAX_OUTPUT_TOKENS`·Groq·Claude 예산을 대신 사용하지 않습니다. 학교 Timely는 `school_quota`로 분류하며 **무료·무제한을 보장하지 않습니다. 스페이스·유저 크레딧이 차감될 수 있습니다.**
+
+### 기존 화면에서 선택
+
+1. Planner와 Reviewer의 기존 선택 상자에서 **Timely · 가천대 학교 Gemini** 또는 **Timely · 가천대 학교 Solar**를 고릅니다. 디자인·배치·CSS는 변경하지 않습니다.
+2. 해당 **Timely Gemini/Solar 학교 모델 목록 조회** 버튼을 직접 누릅니다. 페이지 진입·Provider 선택만으로 원격 조회나 생성은 하지 않습니다.
+3. 각 에이전트의 **Timely Gemini/Solar 모델**에서 ID를 직접 선택합니다. Gemini+Solar, 반대 순서, 같은 Provider의 서로 다른 모델, 기존 GPT·Claude·Mock 등과의 혼합을 지원합니다.
+4. **협업 실행**으로 생성합니다. 목록 미조회·빈 목록·미선택이면 실행을 막고, 재조회는 해당 Provider의 두 모델 선택만 초기화합니다. 다른 Provider의 목록과 선택은 유지됩니다.
+
+Gemini 네이티브 모델 이름 `models/<id>`는 화면과 요청에서 `<id>`로 정규화합니다. `supportedGenerationMethods`가 있으면 `generateContent` 지원 모델만 표시하며, `nextPageToken`을 따라 최대 20페이지를 순차 조회합니다. 순환·비정상 목록·페이지 한도 초과는 오류이며 실패 요청을 재시도하지 않습니다. 생성 직전에 같은 키의 해당 공식 목록으로 선택 ID를 재확인합니다. Solar도 목록 밖 ID는 생성하지 않습니다. 어느 Provider에도 하드코딩한 학교 모델 목록이나 자동 모델 선택은 없습니다.
+
+Gemini는 `systemInstruction`·`contents`·`generationConfig.maxOutputTokens`, Solar는 `system` 메시지를 포함한 `messages`·`max_tokens`·`stream=false`를 사용합니다. 최근 대화, 자신의 이전 답변, 출처가 있는 다른 에이전트 답변 및 이번 Planner 응답을 전달합니다. 도구·이미지·파일·외부 검색·추론 설정은 요청하지 않는 텍스트 협업입니다. 원격 thinking/추론 본문·서명은 표시하거나 저장하지 않습니다.
+
+Gemini의 `promptTokenCount`/`candidatesTokenCount`/`thoughtsTokenCount`를 기존 입력/출력/추론 토큰 필드에 저장합니다. Solar는 `prompt_tokens`/`completion_tokens`, 제공된 경우 `completion_tokens_details.reasoning_tokens`를 저장합니다. 미제공 카운터는 `null`이며 총량·캐시 토큰·과금액을 추정하지 않습니다. 검증된 실제 반환 모델명(Gemini는 동일 ID 또는 버전 접미사, Solar는 동일 ID 또는 공식 문서로 확인한 명시적 별칭), 종료 사유와 요청 예산을 보존합니다. `MAX_TOKENS`(Gemini)·`length`(Solar)에 본문이 있으면 기존 잘림 경고로 저장하며 빈 잘림은 오류입니다. 거절·안전 차단·도구 응답·잘못된 JSON·다른 모델은 턴 전체 미저장으로 처리합니다.
+
+키 누락 503, 인증/권한 401·403→502, 한도 429→429, 타임아웃/408·504→504, 그 외 HTTP/연결/응답 오류→502의 기존 안전한 Timely 오류 정책을 유지합니다. 원격 오류 본문·인증 헤더는 노출하지 않습니다. 자동 재시도·이어 쓰기·Provider/모델 fallback은 없으며 앞선 에이전트가 이미 쓴 원격 크레딧은 실패 시에도 되돌릴 수 없습니다.
+
+공식 근거: Timely [Gemini SDK](https://timely-hub.github.io/timely-manual/api/integrations/gemini-sdk/)·[Solar](https://timely-hub.github.io/timely-manual/api/integrations/solar/)·[키별 모델 목록](https://timely-hub.github.io/timely-manual/api/getting-started/models/). 실제 학교 키·모델 조회·생성은 자동 검증하지 않았습니다.
+
+### Gemini·Solar 목록은 200인데 협업이 502인 경우
+
+목록 조회와 생성은 별도 요청입니다. 목록이 200이어도 생성 HTTP 오류 또는 생성 응답 검증 실패가 있을 수 있습니다. 두 Provider는 실패할 때만 backend에 **`timely_provider_failure` JSON 로그 한 건**을 남깁니다. 기존 ChatGPT의 실패 로그처럼 응답 본문 대신 제한된 구조 정보만 기록하며 UI/API 오류 응답은 바꾸지 않습니다.
+
+- `provider_id`, `model`: 실패한 Provider와 요청 모델. Gemini는 해당 가족의 제한된 ID 형식, Solar 생성은 문서 기반 모델명 로그 허용 목록을 적용합니다. 키가 포함되거나 허용 범위 밖이면 `redacted`, 미선택은 `missing`입니다.
+- `operation`: `model_catalog`(생성 전 권한 재조회 포함) 또는 `generation`.
+- `http_status`: 앱의 오류 상태. `upstream_http_status`: 실제 원격 응답 상태이며 응답 전 실패는 `null`입니다. **앱 502와 원격 200을 구분합니다.**
+- `response_format`, `response_shape`: 허용된 MIME 유형 및 `candidates`/`choices`/`error`/`non_json` 등 고정된 분류. 원문·임의 필드 이름을 출력하지 않습니다.
+- `stage`, `reason`: 모델 선택, 전송, HTTP, JSON, 모델명, 종료 사유, 본문, 사용량 검증 중 실패한 지점.
+- `upstream_error_code`, `param`: 원격 오류에 있는 경우에도 미리 허용한 코드·파라미터 이름만 기록합니다.
+
+| `stage` | 확인할 사항 |
+| --- | --- |
+| `transport` | 타임아웃/연결 오류. 원격 상태는 `null` |
+| `http_response` | 원격 400/401/403/429/5xx 등. 제한된 오류 코드·파라미터 이름 확인 |
+| `response_json` | HTML/SSE/배열/잘못된 JSON 또는 200의 오류 envelope |
+| `response_model` | 모델 필드 누락·형식 오류·불일치. Solar는 아래 세부 사유와 공식 별칭 목록으로 구분 |
+| `response_finish` | 지원하지 않는 종료 사유/안전 차단/도구 종료 또는 필드 누락 |
+| `response_content` | 비텍스트/거절/도구/빈 응답. `empty_output_at_limit`는 빈 토큰 한도 종료 |
+| `response_usage` | 사용량 객체·카운터 형식 검증 실패 |
+
+**API 키·인증 토큰·토큰 사용량·대화/응답/추론 본문·헤더 원문·예외 원문은 로그에 기록하지 않습니다.** 로그 상태는 호출별로 분리하고 목록 재조회 실패도 중복 기록하지 않습니다. 다른 Provider의 HTTP·로그 정책은 그대로입니다.
+
+Timely 공식 요청 규격과 현재 구현의 URL·인증·본문은 일치합니다. Google의 [`modelVersion` 명세](https://ai.google.dev/api/generate-content#GenerateContentResponse)는 실제 사용 버전이라고 설명하지만 요청 별칭과의 문자열 접두 관계를 보장하지는 않습니다. 이 검증이 실제 실패 지점인지는 로그가 필요하며, 확인 전에는 기존 모델 검사나 종료/본문 검증을 추측으로 완화하지 않습니다. 실제 API를 호출하지 않은 모의 검증만으로 운영 장애 해결을 단정하지 않습니다.
+
+#### Solar `response_model` 진단과 공식 별칭
+
+기존 Solar 검사는 모델명 누락을 요청 모델로 대체하고, 다른 모델명도 `요청 ID + "-"` 접두사만 있으면 허용했습니다. 이제 누락을 성공으로 추정하지 않으며 다음 사유를 구분합니다.
+
+| `reason` | 의미 |
+| --- | --- |
+| `model_missing` | 응답에 `model` 필드 없음 |
+| `model_invalid_type` | `null`·숫자·객체 등 문자열이 아닌 값 |
+| `model_invalid_format` | 빈 문자열, 공백/개행, 경로 문자, 비허용 문자 또는 200자 초과 |
+| `model_mismatch` | ID 형식은 유효하지만 요청 ID와 다르고 공식 별칭 관계도 확인되지 않음 |
+
+Solar 생성 실패 로그는 `requested_model`(요청 ID), `returned_model`(반환 ID), `returned_model_state`(`not_received`/`missing`/`invalid`/`valid`), `model_match`(`not_checked`/`exact`/`documented_alias`/`mismatch`)를 포함합니다. 기존 `model` 필드는 요청 ID로 유지합니다. `valid`는 **문자열 형식만 유효**하다는 뜻이며 모델 일치 여부는 `model_match`로 확인합니다. 반환 필드가 없거나 형식이 잘못되면 `returned_model`은 `null`입니다. 형식이 유효해도 문서 기반 로그 허용 목록 밖이거나 키가 포함되면 `redacted`로 기록하고 원문은 남기지 않습니다. 뒤 단계에서 실패해도 검증한 두 모델 구분을 유지합니다.
+
+2026-12-20 확인한 Upstage [Chat 명세·별칭 표](https://console.upstage.ai/docs/capabilities/generate/chat), [Mini 4 전환 안내](https://console.upstage.ai/docs/models/solar-mini-4), [Mini 4.5 버전](https://console.upstage.ai/docs/models/solar-mini-4-5)에 근거해 방향과 반환 ID를 코드에 명시합니다.
+
+- `solar-mini4`·`solar-mini-4`·`solar-mini-4-5-preview` → `solar-mini-4-5` 또는 `solar-mini-4-5-261203` (2026-12-03 전환). `solar-mini-4-5` → `solar-mini-4-5-261203`.
+- `solar-pro4`·`solar-pro-4` 및 `260806` 스냅샷의 문서화된 이전/현재 이름 관계, 두 별칭의 해당 스냅샷 연결.
+- `solar-pro-4-contributor` → `solar-pro-4-260806-contributor`. 일반 Pro와 contributor 간 전환은 허용하지 않습니다.
+
+임의 버전 접미사·하이픈 제거 추론·스냅샷에서 별칭으로의 역방향 확장은 허용하지 않습니다. 학교 모델 목록에 있는 **요청 ID**만 사용하며 반환 ID로 요청을 바꾸거나 재시도하지 않습니다. 검증된 실제 반환 ID는 기존 `model_name`에 보존합니다. 별칭으로 성공한 경우에만 `timely_solar_model_resolved` INFO 이벤트에 두 모델 ID를 안전하게 기록합니다(로그 레벨이 INFO를 허용할 때 표시). 모델이 정확히 일치하면 추가 성공 로그는 없습니다.
+
+운영 로그의 `model_mismatch_or_invalid`는 기존 검사가 반환 모델 단계에서 실패했다는 사실만 입증합니다. `solar-mini4`의 공식 별칭 전환은 확인했지만, 당시 실제 반환 ID가 없으므로 해당 운영 장애의 구체적인 반환값이나 해결 여부는 아직 확정하지 않습니다. Gemini와 다른 Provider의 검증·요청 로직은 변경하지 않습니다.
 
 ## ChatGPT 구독 계정 연결 — 공식 OAuth
 
@@ -303,7 +384,7 @@ curl -fsS "$base/conversations?limit=20&offset=0"
 
 ### 요청별 Provider 선택
 
-질문 본문의 `provider`, `planner_provider`, `reviewer_provider`는 `mock|gemini|groq|chatgpt|timely|timely_claude` 중 하나입니다. 선택 우선순위는 **요청의 개별 Provider → 요청의 provider → 서버의 개별 환경 설정 → 서버의 STUDIO_PROVIDER**입니다. 요청 설정은 해당 실행에만 적용하며 서버 전역 설정이나 기존 메시지의 출처를 변경하지 않습니다.
+질문 본문의 `provider`, `planner_provider`, `reviewer_provider`는 `mock|gemini|groq|chatgpt|timely|timely_claude|timely_gemini|timely_solar` 중 하나입니다. 선택 우선순위는 **요청의 개별 Provider → 요청의 provider → 서버의 개별 환경 설정 → 서버의 STUDIO_PROVIDER**입니다. 요청 설정은 해당 실행에만 적용하며 서버 전역 설정이나 기존 메시지의 출처를 변경하지 않습니다.
 
 ```json
 {
@@ -352,7 +433,7 @@ npm run dev
 
 [프런트엔드 열기](http://127.0.0.1:5173) → **새 대화방 만들기** → 질문 입력 → **협업 실행** 순서로 사용합니다. 두 모델의 기본값은 항상 Mock입니다. 기존 대화는 왼쪽 목록에서 선택하고 같은 대화에 질문을 계속 보낼 수 있습니다. 목록은 20개씩 추가 조회합니다. 선택한 대화 ID는 주소의 `?conversation=...`에 남아 페이지 새로고침 후 복원됩니다. PostgreSQL 모드는 백엔드 재시작 후에도 복원되며, 메모리 모드는 서버 종료 시 초기화됩니다.
 
-Planner와 Reviewer는 각각 Mock(`mock-v1`), Gemini(`gemini-3.1-flash-lite`), GPT-OSS(`openai/gpt-oss-120b`, Provider ID `groq`), ChatGPT 구독, Timely 학교 GPT·Claude를 선택할 수 있습니다. 선택은 다음 질문에 적용되며, 저장된 답변에는 서버가 반환한 실제 에이전트·Provider·모델명을 표시합니다. 실제 모델 선택 후 전송하면 해당 API를 호출하므로, API를 호출하지 않는 검증은 두 선택을 Mock으로 유지합니다. 프런트엔드 테스트의 AI 응답은 모두 모의 응답입니다.
+Planner와 Reviewer는 각각 Mock(`mock-v1`), 직접 연결 Gemini(`gemini-3.1-flash-lite`), GPT-OSS(`openai/gpt-oss-120b`, Provider ID `groq`), ChatGPT 구독, Timely 학교 GPT·Claude·Gemini·Solar를 선택할 수 있습니다. 선택은 다음 질문에 적용되며, 저장된 답변에는 서버가 반환한 실제 에이전트·Provider·모델명을 표시합니다. 실제 모델 선택 후 전송하면 해당 API를 호출하므로, API를 호출하지 않는 검증은 두 선택을 Mock으로 유지합니다. 프런트엔드 테스트의 AI 응답은 모두 모의 응답입니다.
 
 화면은 로딩·요청 오류·토큰 한도에 따른 응답 잘림을 표시하고, 펼칠 수 있는 응답 메타데이터에서 종료 사유·토큰 한도·제공된 사용량을 확인할 수 있습니다. 미제공 사용량을 0으로 추정하지 않습니다. 전송 중에는 중복 실행을 막으며 자동 재요청·자동 이어 쓰기·유료 모델 전환은 없습니다. 오류 시 입력을 보존합니다. 전송 오류 뒤에는 **기록 새로고침**으로 저장 여부를 확인한 후 다시 실행하세요. 서버 저장 후 후속 조회만 실패한 경우에도 반환된 답변은 화면에 남습니다.
 
@@ -546,7 +627,7 @@ Windows 터미널이나 로그에서 한글이 깨지면 `python -X utf8 -m mult
 
 | 환경 변수 | 기본값 | 역할 |
 | --- | --- | --- |
-| `STUDIO_PROVIDER` | `mock` | 전역 기본값: `mock`, `gemini`, `groq`, `chatgpt`, `timely`, `timely_claude` |
+| `STUDIO_PROVIDER` | `mock` | 전역 기본값: `mock`, `gemini`, `groq`, `chatgpt`, `timely`, `timely_claude`, `timely_gemini`, `timely_solar` |
 | `STUDIO_STORAGE` | `memory` | `memory` 또는 `postgres`. DB 접속은 기존 `.env.db` 사용 |
 | `STUDIO_API_PORT` | `8000` | 로컬 FastAPI 포트. 호스트는 127.0.0.1로 고정 |
 | `STUDIO_PLANNER_PROVIDER` | 미지정 | Planner Provider. 미지정·빈 값이면 전역 값 사용 |
@@ -565,6 +646,10 @@ Windows 터미널이나 로그에서 한글이 깨지면 `python -X utf8 -m mult
 | `TIMELY_TIMEOUT_SECONDS` | `120` | Timely HTTP 네트워크 작업별 타임아웃(초), 유한한 양수 |
 | `TIMELY_CLAUDE_MODEL` | 미지정 | Claude 공식 목록의 모델 ID. GPT 기본 모델과 분리 |
 | `TIMELY_CLAUDE_MAX_TOKENS` | `2048` | Claude Messages 필수 출력 예산. 앱 범위 정수 1~65,536, 실제 모델별 허용량은 서버가 검증 |
+| `TIMELY_GEMINI_MODEL` | 미지정 | 학교 Gemini 공식 목록에서 고른 모델 ID, 직접 연결 `GEMINI_MODEL`과 분리 |
+| `TIMELY_GEMINI_MAX_OUTPUT_TOKENS` | `2048` | 학교 Gemini `maxOutputTokens`, 앱 범위 정수 1~65,536 |
+| `TIMELY_SOLAR_MODEL` | 미지정 | 학교 Solar 공식 목록에서 고른 모델 ID |
+| `TIMELY_SOLAR_MAX_TOKENS` | `2048` | 학교 Solar `max_tokens`, 앱 범위 정수 1~65,536 |
 
 시작 시 프로젝트 루트의 `.env`를 자동으로 읽습니다. 우선순위는 **운영체제 환경 변수 → `.env` → 기본값**입니다. 상위 폴더의 다른 `.env`는 검색하지 않으며, 파일을 생성·수정하거나 `os.environ`에 값을 추가하지 않습니다. 값은 직접 읽으며 `${...}` 변수 확장은 하지 않습니다.
 
@@ -699,9 +784,17 @@ python -m tests.run_offline
 
 `tests/test_timely_claude.py`는 Anthropic 고정 경로·헤더·모델 페이지·필수 출력 예산·원본 종료 사유·thinking 비노출·사용량·잘림·GPT↔Claude 양방향 협업·후속 문맥·실패 시 턴 미저장을 MockTransport로 검증합니다. UI/API 테스트는 별도 목록·각 에이전트 모델 선택·가족 전환 시 잘못된 ID 전송 방지·오류 후 선택 초기화·토큰 표시를 포함합니다.
 
+`tests/test_timely_gemini_solar.py`는 학교 Gemini·Solar의 공식 경로/헤더/본문, 모델 페이지·정규화·선택 검사, 예산·토큰 메타데이터·잘림·숨겨진 추론 본문 배제, 양방향 협업·후속 문맥·같은 Provider의 독립 모델, 인증/한도/타임아웃/연결 오류 및 재시도 금지를 모의 검증합니다. React 테스트는 기존 화면에서 수동 조회·빈 목록·오류 시 해당 목록만 초기화·중복 조회 차단·직접 Gemini와의 구분·모델별 전송·사용량 표시를 확인합니다.
+
 ### 사용자 실행: 실제 DB/Compose 통합 확인
 
 이번 작업에서는 **DB/Compose 재생성 및 통합 테스트를 실행하지 않습니다.** 사용자가 기존의 올바른 런타임 설정으로 서비스를 준비한 뒤 아래를 직접 실행하세요. 빌드 전용 더미 설정을 사용하지 마세요.
+
+DB가 이미 준비된 상태에서 앱 컨테이너만 새 이미지·런타임 설정으로 반영하려면 사용자가 아래 명령을 실행할 수 있습니다. 기존 환경 파일은 사용자가 관리하고 DB 컨테이너와 볼륨은 재생성/삭제하지 않습니다. 실제 학교 키는 backend 환경에만 전달하며 두 새 모델·예산 설정도 backend 전용입니다.
+
+```bash
+docker compose --env-file .env --env-file .env.db up -d --no-deps --wait backend frontend
+```
 
 ```bash
 # 실제 PostgreSQL: 독점 생성한 임시 스키마만 생성/정리, 외부 AI는 모의 HTTP
@@ -711,7 +804,7 @@ STUDIO_RUN_POSTGRES_TESTS=1 python -m unittest tests.test_timely_postgres -v
 STUDIO_RUN_COMPOSE_TESTS=1 python -m unittest tests.test_compose_integration -v
 ```
 
-DB 테스트는 GPT+Claude 저장 후 새 앱·새 저장소에서 ID·시각·전체 메타데이터 복원, 역방향 협업 이어가기, Reviewer 실패 시 기존 턴 보존을 검사합니다. Compose 테스트는 기존 Mock 영구 저장 검사와 함께 새 모델 카탈로그 경로·Provider enum·Claude UI 번들을 확인합니다. **실제 키가 있을 수 있으므로 Compose 테스트는 Timely 모델 조회·생성 경로를 호출하지 않습니다.** 실제 학교 계정의 모델 접근·생성은 사용자의 별도 수동 확인 대상입니다.
+DB 테스트는 GPT+Claude 및 Gemini+Solar 저장 후 새 앱·새 저장소에서 ID·시각·전체 메타데이터 복원, 역방향 협업 이어가기, 각 Reviewer 실패 시 기존 턴 보존을 검사합니다. Compose 테스트는 기존 Mock 영구 저장 검사와 함께 네 Timely 모델 카탈로그 경로·Provider enum·UI 번들을 확인합니다. **실제 키가 있을 수 있으므로 Compose 테스트는 Timely 모델 조회·생성 경로를 호출하지 않습니다.** 실제 학교 계정의 모델 접근·생성은 사용자의 별도 수동 확인 대상입니다.
 
 ### OpenCode 안전 조회 권한
 

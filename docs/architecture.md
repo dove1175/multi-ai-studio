@@ -2,7 +2,7 @@
 
 ## 설계 목표
 
-핵심 서비스가 특정 웹 프레임워크, AI API, 데이터베이스에 의존하지 않도록 구성합니다. Mock, Gemini, Groq, ChatGPT 구독, Timely 학교 GPT·Claude Provider와 메모리·PostgreSQL 저장소를 제공하며, 이후 연결할 기술은 인터페이스를 통해 교체합니다.
+핵심 서비스가 특정 웹 프레임워크, AI API, 데이터베이스에 의존하지 않도록 구성합니다. Mock, 직접 연결 Gemini, Groq, ChatGPT 구독, Timely 학교 GPT·Claude·Gemini·Solar Provider와 메모리·PostgreSQL 저장소를 제공하며, 이후 연결할 기술은 인터페이스를 통해 교체합니다.
 
 ```text
 React UI → Vite /api 프록시 → FastAPI routes
@@ -221,6 +221,31 @@ Compose에는 Claude 모델/출력 한도 두 런타임 변수만 backend에 추
 
 공식 근거: Timely [OpenAI](https://timely-hub.github.io/timely-manual/api/integrations/openai-sdk/)·[Anthropic](https://timely-hub.github.io/timely-manual/api/integrations/anthropic-sdk/), Anthropic [Models](https://platform.claude.com/docs/en/api/models/list)·[Messages](https://platform.claude.com/docs/en/api/messages/create).
 
+## Timely 학교 Gemini·Solar 확장
+
+`TimelyGeminiProvider`(`timely_gemini`)와 `TimelySolarProvider`(`timely_solar`)는 기존 `TimelyProvider`의 HTTP/인증 키 검증/모델 선택 재검사/문맥 변환을 재사용합니다. 직접 연결 `GeminiProvider`의 무료 모델 제한은 변경하지 않습니다. 새 SDK나 의존성, 도메인 필드, DB 테이블·스키마 마이그레이션은 필요하지 않습니다.
+
+| 경계 | 학교 Gemini | 학교 Solar |
+| --- | --- | --- |
+| 고정 Base URL | `https://hello.timelyai.io/api/v2/chat/direct/google` | `https://hello.timelyai.io/api/v2/chat/direct/upstage/v1` |
+| 인증 | `x-goog-api-key` | Bearer |
+| 원격 경로 | `/v1beta/models`, `/v1beta/models/{id}:generateContent` | `/models`, `/chat/completions` |
+| 로컬 카탈로그 | `/providers/timely_gemini/models` | `/providers/timely_solar/models` |
+| 시스템/문맥 | `systemInstruction`, `contents`의 user/model | system 메시지, `messages`의 user/assistant |
+| 예산 | `TIMELY_GEMINI_MAX_OUTPUT_TOKENS` → `generationConfig.maxOutputTokens` | `TIMELY_SOLAR_MAX_TOKENS` → `max_tokens` |
+| 사용량 | prompt/candidates/thoughts TokenCount | prompt/completion tokens, 선택적 completion_tokens_details.reasoning_tokens |
+| 정상/잘림 | `STOP` / `MAX_TOKENS` | `stop` / `length` |
+
+키와 타임아웃은 기존 backend 전용 `TIMELY_API_KEY`와 `TIMELY_TIMEOUT_SECONDS`를 공유합니다. 기본 모델은 없으며 CLI의 `TIMELY_GEMINI_MODEL`/`TIMELY_SOLAR_MODEL` 또는 에이전트별 명시적 선택을 사용합니다. 각 예산 기본값은 2048, 앱 검증 범위는 정수 1..65536이고 실제 모델의 한도는 서버가 검증합니다. Gemini 모델 목록은 `models/<id>`를 `<id>`로 정규화하고 경로용 ID를 제한하며 `supportedGenerationMethods`가 있으면 generateContent 모델만 표시합니다. nextPageToken은 URL 인코딩 후 고정 목록 경로에만 적용하고 최대 20페이지/순환 탐지로 불완전한 목록을 성공 처리하지 않습니다.
+
+생성 직전 해당 Provider의 목록을 같은 키로 재확인하며 외부 생성 요청은 최대 한 번입니다. 첫 과거 assistant 문맥은 user로 변환하고 Gemini는 연속 역할의 parts를 병합합니다. 자신의 과거 답변과 다른 에이전트의 출처·잘림 표시, 현재 Planner 응답, 후속 질문은 기존 서비스 흐름으로 보존합니다. 텍스트 전용 요청이며 도구·이미지·파일·추론 설정은 추가하지 않습니다. 반환된 모델명은 같은 ID 또는 그 ID의 버전 접미사만 허용합니다. thinking/추론 본문·서명은 보관하지 않고 제공된 카운터만 기존 메타데이터에 매핑합니다. 총량·캐시·누락된 토큰·요금은 추정하지 않습니다.
+
+두 새 ID도 Registry의 명시적인 `school_quota` 경로이며 무료 분류가 아닙니다. 기존 안전한 인증/429/타임아웃/응답 오류 변환과 자동 재시도·리다이렉트·환경 프록시·fallback 금지를 따릅니다. 본문이 있는 토큰 한도 종료는 기존 잘림 표시, 빈 잘림은 ProviderOutputLimitError, 안전 차단·거절·도구·비정상 응답은 턴 전체 미저장입니다. 원격 오류 원문·키는 노출하지 않습니다.
+
+UI에는 기존 Provider 선택 상자와 같은 클래스/배치의 수동 목록·에이전트별 모델 선택만 추가합니다. 두 새 패널은 `useTimelyCatalog`와 `TimelyModelPanel`을 공유하되 훅 인스턴스별로 목록·오류·로딩·잠금·두 에이전트 선택을 분리합니다. 기존 GPT/Claude/OAuth UI는 교체하지 않습니다. 자동 useEffect 조회가 없고 미선택·빈 목록·조회 중에는 실행하지 않으며 재조회는 해당 가족의 선택만 지웁니다. 디자인·CSS는 변경하지 않습니다.
+
+Compose에는 Gemini/Solar의 모델·예산 네 환경 변수만 backend 런타임에 추가합니다. 기존 DB·OAuth 볼륨·네트워크·권한·키 전달 경계를 유지하며 빌드에 비밀값을 넣지 않습니다. 이미지 빌드만 수행하고 DB/Compose 통합 실행과 컨테이너 재생성은 사용자가 직접 진행합니다. 공식 근거: Timely [Gemini](https://timely-hub.github.io/timely-manual/api/integrations/gemini-sdk/)·[Solar](https://timely-hub.github.io/timely-manual/api/integrations/solar/)·[모델 목록](https://timely-hub.github.io/timely-manual/api/getting-started/models/).
+
 ## OpenCode 프로젝트 권한
 
 `opencode.json`의 V2 `permissions`는 기본 셸 승인 후 정확한 안전 조회 명령만 allow로 덮습니다. 넓은 Git 접두사나 인자 와일드카드를 사용하지 않습니다. 기존 환경 파일 read/edit deny 및 템플릿 예외를 유지합니다. 정적 테스트는 마지막 일치 규칙과 명령별 결과를 확인하며 실제 셸 스캐너·저장 승인·전역/에이전트 설정까지 검증했다고 주장하지 않습니다.
@@ -229,6 +254,6 @@ Compose에는 Claude 모델/출력 한도 두 런타임 변수만 backend에 추
 
 컨테이너 프록시 테스트는 DNS 일치·주소 변경·실패·위조 전달 헤더 차단과 기존 로컬 제한을 확인합니다. 별도 opt-in Compose HTTP 테스트는 실제 Nginx 정적 파일·Swagger·API 프록시·Mock 협업·PostgreSQL 저장·문맥 이어가기를 검증하며 AI Provider를 명시적으로 Mock으로 고정합니다. 확인용 대화는 보존하고 기존 데이터는 삭제하지 않습니다.
 
-Timely GPT/Claude 단위·API 테스트는 실제 어댑터와 HTTPX MockTransport를 사용해 프로토콜·모델 선택·사용량·문맥·양방향 협업·오류 및 재시도 금지를 검증합니다. `test_timely_postgres.py`는 opt-in 새 UUID 스키마에서 모의 AI 응답의 실제 DB 저장·앱 재생성 복원·후속 문맥·Reviewer 실패 시 미저장을 검사하고 자신이 생성한 스키마만 정리합니다. Compose 테스트는 Timely 카탈로그 경로/Provider enum/Claude UI 번들 계약만 조회하며 실제 학교 키가 있을 수 있는 모델 조회·생성 경로를 호출하지 않습니다. `tests.run_offline`은 실제 프로젝트 환경 파일 접근·실제 HTTP를 차단하고 모든 DB/Compose opt-in 테스트를 건너뜁니다. 실제 학교 계정 사용 가능 여부는 사용자 수동 확인 범위입니다.
+Timely GPT/Claude/Gemini/Solar 단위·API 테스트는 실제 어댑터와 HTTPX MockTransport를 사용해 프로토콜·모델 선택·사용량·문맥·양방향 협업·오류 및 재시도 금지를 검증합니다. `test_timely_postgres.py`는 opt-in 새 UUID 스키마에서 모의 AI 응답의 실제 DB 저장·앱 재생성 복원·후속 문맥·각 Reviewer 실패 시 미저장을 검사하고 자신이 생성한 스키마만 정리합니다. Compose 테스트는 네 Timely 카탈로그 경로/Provider enum/UI 번들 계약만 조회하며 실제 학교 키가 있을 수 있는 모델 조회·생성 경로를 호출하지 않습니다. `tests.run_offline`은 실제 프로젝트 환경 파일 접근·실제 HTTP를 차단하고 모든 DB/Compose opt-in 테스트를 건너뜁니다. 실제 학교 계정 사용 가능 여부는 사용자 수동 확인 범위입니다.
 
 일반 테스트는 표준 라이브러리 `unittest`와 TestClient를 사용하며 Provider와 저장소를 주입해 외부 AI I/O 없이 실행합니다. 무료 정책과 오류, 순차 실행 시 문맥 전달, 대화별 격리, 불변 조회 결과, 버전 충돌과 실패 시 원자 저장을 검증합니다. Gemini·Groq는 `httpx.MockTransport`와 소켓 차단으로 요청 형식과 오류를 검증하고, 설정 테스트는 임시 `.env`로 실제 비밀값과 격리합니다. 협업 테스트는 두 실제 어댑터에 모의 HTTP 전송을 주입해 실행 순서·전체 문맥·후속 턴·출처 표시·대화 격리·실패 시 저장 취소·전환 및 재시도 금지를 확인합니다. 출력 한도 테스트는 부분/빈 응답, 종료 사유와 사용량 보존, CLI 표시와 호출 횟수까지 확인합니다. 실제 Gemini·Groq 호출은 사용자가 직접 수행합니다. PostgreSQL 통합 테스트는 opt-in으로 실행하며 독점 생성한 UUID 테스트 스키마만 정리합니다. 기존 데이터를 보존하면서 모든 필드 복원·동시 쓰기·실제 트랜잭션 롤백·별도 CLI 프로세스 재실행·다른 Provider 문맥 전달을 확인합니다. FastAPI 테스트는 HTTP 계층의 Provider 우선순위·계속 대화·페이지 목록·검증·예외·로컬 접근을 검증하며, API/PostgreSQL 테스트는 별도 새 스키마에서 앱 재생성 뒤 기록을 확인합니다.

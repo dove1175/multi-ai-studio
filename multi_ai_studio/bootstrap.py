@@ -13,6 +13,8 @@ from multi_ai_studio.providers.groq import GroqProvider
 from multi_ai_studio.providers.mock import MockProvider
 from multi_ai_studio.providers.timely import TimelyProvider
 from multi_ai_studio.providers.timely_claude import TimelyClaudeProvider
+from multi_ai_studio.providers.timely_gemini import TimelyGeminiProvider
+from multi_ai_studio.providers.timely_solar import TimelySolarProvider
 from multi_ai_studio.providers.registry import ProviderRegistry
 from multi_ai_studio.repositories.memory import InMemoryConversationRepository
 from multi_ai_studio.repositories.postgres import PostgresConversationRepository
@@ -27,6 +29,10 @@ def build_agents(settings: Settings) -> tuple[AgentConfig, ...]:
             return override or settings.timely_model or None
         if provider == "timely_claude":
             return override or settings.timely_claude_model or None
+        if provider == "timely_gemini":
+            return override or settings.timely_gemini_model or None
+        if provider == "timely_solar":
+            return override or settings.timely_solar_model or None
         return None
 
     return (
@@ -62,7 +68,7 @@ def build_service(
     registry.register(MockProvider())
     # Validate every selection before creating any external adapter.
     if any(
-        provider_id not in ("mock", "gemini", "groq", "chatgpt", "timely", "timely_claude")
+        provider_id not in ("mock", "gemini", "groq", "chatgpt", "timely", "timely_claude", "timely_gemini", "timely_solar")
         for provider_id in settings.required_provider_ids
     ):
         raise ProviderNotFoundError("설정된 Provider가 등록되어 있지 않습니다.")
@@ -93,6 +99,18 @@ def build_service(
                 settings.timely_api_key, settings.timely_claude_model,
                 timeout_seconds=settings.timely_timeout_seconds,
                 max_tokens=settings.timely_claude_max_tokens,
+            ))
+        elif provider_id == "timely_gemini":
+            registry.register(TimelyGeminiProvider(
+                settings.timely_api_key, settings.timely_gemini_model,
+                timeout_seconds=settings.timely_timeout_seconds,
+                max_output_tokens=settings.timely_gemini_max_output_tokens,
+            ))
+        elif provider_id == "timely_solar":
+            registry.register(TimelySolarProvider(
+                settings.timely_api_key, settings.timely_solar_model,
+                timeout_seconds=settings.timely_timeout_seconds,
+                max_tokens=settings.timely_solar_max_tokens,
             ))
         elif provider_id == "chatgpt":
             sessions = chatgpt_sessions or ChatGPTSessions(ChatGPTConfig.from_env(api_port=settings.api_port))
