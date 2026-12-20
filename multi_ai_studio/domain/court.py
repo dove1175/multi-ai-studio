@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from multi_ai_studio.domain.models import AgentConfig
+from multi_ai_studio.domain.annals import HISTORIAN_PROMPT
 
 OFFICES = {
     "yeonguijeong": ("영의정", "총괄 기획"),
@@ -40,7 +41,8 @@ class Appointment:
             raise ValueError("This provider only supports its established model.")
 
     def agent(self) -> AgentConfig:
-        return AgentConfig(self.office_id, self.system_prompt, self.provider_id,
+        prompt = self.system_prompt + (HISTORIAN_PROMPT if self.office_id == "sagwan" else "")
+        return AgentConfig(self.office_id, prompt, self.provider_id,
                            self.model_name, office_name=OFFICES[self.office_id][0])
 
 
@@ -49,6 +51,7 @@ class CourtConfig:
     appointments: tuple[Appointment, ...]
     execution_order: tuple[str, ...]
     version: int = 0
+    auto_summary: bool = False
 
     def __post_init__(self):
         object.__setattr__(self, "appointments", tuple(self.appointments))
@@ -61,10 +64,18 @@ class CourtConfig:
             raise ValueError("Select unique offices in execution order.")
         if type(self.version) is not int or self.version < 0:
             raise ValueError("Invalid configuration version.")
+        if type(self.auto_summary) is not bool:
+            raise ValueError("Invalid automatic summary setting.")
+        if "sagwan" in self.execution_order:
+            object.__setattr__(self, "execution_order", tuple(
+                office for office in self.execution_order if office != "sagwan") + ("sagwan",))
 
     def selected(self) -> tuple[Appointment, ...]:
         by_id = {item.office_id: item for item in self.appointments}
-        return tuple(by_id[office] for office in self.execution_order)
+        order = [office for office in self.execution_order if office != "sagwan"]
+        if self.auto_summary or "sagwan" in self.execution_order:
+            order.append("sagwan")
+        return tuple(by_id[office] for office in order)
 
 
 def default_court() -> CourtConfig:
@@ -82,7 +93,7 @@ def execution_plan(config: CourtConfig) -> dict:
                           for item in selected)
     return {
         "config_version": config.version,
-        "execution_order": config.execution_order,
+        "execution_order": tuple(item.office_id for item in selected),
         "ai_count": len(selected),
         "generation_calls": len(selected),
         "minimum_catalog_calls": catalog_minimum,

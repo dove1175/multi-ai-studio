@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import App from './App';
+import App from './ClassicStudio';
 import { api, ApiError } from './api';
 import { message, room, ROOM_ID, summary } from './test/fixtures';
 import type { TurnResponse } from './types';

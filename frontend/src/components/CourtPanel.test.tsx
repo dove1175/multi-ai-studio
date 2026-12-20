@@ -30,9 +30,17 @@ beforeEach(() => {
     else if (path.endsWith('/plan')) data = { config_version: stored.version,
       ai_count: stored.execution_order.length, generation_calls: stored.execution_order.length,
       minimum_catalog_calls: 0, minimum_http_calls: 0, catalog_calls_may_paginate: false };
-    else if (path.endsWith('/meetings')) {
+    else if (path.endsWith('/meetings/stream')) {
       if (failMeeting) return new Response(JSON.stringify({ error: { code: 'conversation_conflict', message: '설정 충돌' } }), { status: 409 });
-      data = { conversation_id: ROOM_ID, version: 1, messages: [], warnings: [] };
+      const events = [
+        { type:'meeting_started', execution_order:stored.execution_order },
+        ...stored.execution_order.flatMap((office_id) => ['agent_started','agent_generating','agent_completed']
+          .map((type) => ({ type, office_id, limit_exceeded:false }))),
+        { type:'meeting_completed', conversation_id:ROOM_ID, version:1, messages:[], warnings:[] },
+      ];
+      const sse = events.map((event, index) => 'event: ' + event.type + '\ndata: ' +
+        JSON.stringify({ ...event, request_id:body.request_id, sequence:index + 1 }) + '\n\n').join('');
+      return new Response(sse, { headers:{ 'Content-Type':'text/event-stream' } });
     } else if (method === 'PUT') {
       stored = { ...body, version: stored.version + 1 };
       data = stored;
@@ -72,9 +80,9 @@ it('참여자와 순서를 바꾸면 저장 전 실행을 차단하고 저장 �
   expect(stored.execution_order).toEqual(['gongjo', 'yeonguijeong']);
   await user.click(screen.getByRole('button', { name: '관직 회의 실행' }));
   await waitFor(() => expect(complete).toHaveBeenCalled());
-  const meeting = calls.filter((call) => call.path.endsWith('/meetings'));
+  const meeting = calls.filter((call) => call.path.endsWith('/meetings/stream'));
   expect(meeting).toHaveLength(1);
-  expect(meeting[0].body).toEqual({ prompt: '개발 계획', config_version: 4 });
+  expect(meeting[0].body).toEqual({ prompt: '개발 계획', config_version: 4, request_id:expect.any(String) });
   expect(calls.some((call) => call.path.includes('/messages'))).toBe(false);
 });
 
@@ -110,11 +118,23 @@ it('설정 충돌을 표시하고 자동 재시도하지 않는다', async () =>
   await user.type(screen.getByLabelText('왕의 질문'), '질문');
   await user.click(screen.getByRole('button', { name: '관직 회의 실행' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('설정 충돌');
-  expect(calls.filter((call) => call.path.endsWith('/meetings'))).toHaveLength(1);
+  expect(calls.filter((call) => call.path.endsWith('/meetings/stream'))).toHaveLength(1);
   expect(screen.getByLabelText('왕의 질문')).toHaveValue('질문');
 });
 
 it('과거 답변은 현재 임명과 무관하게 당시 관직과 실제 출처를 표시한다', () => {
   render(<MessageCard message={message({ agent_id: 'gongjo', office_name: '공조판서', provider_id: 'mock', model_name: 'mock-v1' })} />);
   expect(screen.getByRole('article', { name: '공조판서 메시지' })).toHaveTextContent('mock-v1');
+});
+
+
+it('실행 중 중복 클릭은 동일한 회의를 재전송하지 않는다', async () => {
+  const user = await openPanel();
+  let finish!: () => void;
+  complete.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+  await user.type(screen.getByLabelText('왕의 질문'), '중복 방지');
+  await user.dblClick(screen.getByRole('button', { name:'관직 회의 실행' }));
+  await waitFor(() => expect(complete).toHaveBeenCalled());
+  expect(calls.filter((call) => call.path.endsWith('/meetings/stream'))).toHaveLength(1);
+  finish();
 });

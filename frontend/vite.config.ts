@@ -29,6 +29,9 @@ export default defineConfig({
   preview: { host: '127.0.0.1', port: 4173, strictPort: true, cors: false, proxy },
   build: { sourcemap: false },
   test: {
+    // Pixel SVG DOM tests compete for CPU on local Windows development machines.
+    fileParallelism: false,
+    maxWorkers: 1,
     environment: 'jsdom',
     environmentOptions: { jsdom: { url: 'http://127.0.0.1:5173' } },
     setupFiles: ['./src/test/setup.ts'],

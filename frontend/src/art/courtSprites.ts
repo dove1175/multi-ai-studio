@@ -1,6 +1,6 @@
 /** Original 32×40 pixel characters. Integer coordinates are the source artwork. */
 export const SPRITE_SIZE = { width: 32, height: 40 } as const;
-export type AnimationState = 'idle' | 'walk' | 'work' | 'rest';
+export type AnimationState = 'idle' | 'walk' | 'work' | 'report' | 'rest';
 export type Pixel = readonly [x: number, y: number, width: number, height: number, color: string];
 export interface SpriteFrame { durationMs: number; pixels: readonly Pixel[] }
 export interface CourtCharacter {
@@ -68,7 +68,22 @@ function draw(design: CharacterDesign): Pixel[] {
 }
 
 function character(design: CharacterDesign): CourtCharacter {
-  return { ...design, animations: { idle: [{ durationMs: 800, pixels: draw(design) }], walk: [], work: [], rest: [] } };
+  const base = draw(design);
+  const blink = base.map(([x,y,w,h,c]): Pixel =>
+    [x,y,w,h,y === 12 && (x === 13 || x === 19) && w === 2 ? skinShade : c]);
+  const walk = [-1, 1].map((step) => ({ durationMs:160, pixels:base.map(
+    ([x,y,w,h,c], index): Pixel => [x, y - (index === (step < 0 ? 1 : 2) ? 1 : 0), w,h,c]) }));
+  const work = [0, 1].map((step) => ({ durationMs:220, pixels:[...base,
+    [10,24,13,9,'#efe1bb'], [11,25,10,1,'#c4b58b'], [12,28,5 + step*2,1,'#59675e'],
+    [19 + step,23,1,9,ink], [18 + step,23,3,3,skin]] as Pixel[] }));
+  const report = [0, 1].map((step) => ({ durationMs:350, pixels:[
+    ...base.map(([x,y,w,h,c]): Pixel => [x,y + (y < 19 ? step : 0),w,h,c]),
+    [10,20,14,6,'#e3c994'], [9,19,2,8,'#98734f'], [23,19,2,8,'#98734f'],
+    [11,25,3,2,skin], [20,25,3,2,skin]] as Pixel[] }));
+  return { ...design, animations: {
+    idle:[{ durationMs:1800,pixels:base },{ durationMs:160,pixels:blink }],
+    walk, work, report, rest:[{ durationMs:1200,pixels:blink }],
+  } };
 }
 
 // A game palette, not a reconstruction of historical rank regulations.
@@ -80,10 +95,10 @@ export const COURT_CHARACTERS: readonly CourtCharacter[] = [
   character({ id:'ijo', name:'이조판서', duty:'인사 및 일정 관리', outfit:'녹색 관복 · 임명 두루마리', robe:'#66854e', shade:'#40583c', highlight:'#9bb36b', hat:'samo', beard:'short', accessory:'scroll' }),
   character({ id:'hojo', name:'호조판서', duty:'경제 및 재무 분석', outfit:'황토색 관복 · 동전 주머니', robe:'#b38c42', shade:'#7a5d36', highlight:'#d8b866', hat:'samo', beard:'short', accessory:'coins' }),
   character({ id:'yejo', name:'예조판서', duty:'교육 및 문서 작성', outfit:'산호색 관복 · 펼친 서책', robe:'#c77a69', shade:'#8a4c4f', highlight:'#e9a58b', hat:'samo', beard:'none', accessory:'book' }),
-  character({ id:'byeongjo', name:'병조판서', duty:'보안 및 전략', outfit:'철청색 관복 · 투구 · 장검', robe:'#536b80', shade:'#314956', highlight:'#8da8b0', hat:'helmet', beard:'short', accessory:'sword' }),
+  character({ id:'byeongjo', name:'병조판서', duty:'보안 및 전략', outfit:'철청색 관복 · 사모 · 무관 흉배', robe:'#536b80', shade:'#314956', highlight:'#8da8b0', hat:'samo', beard:'short', accessory:'sword' }),
   character({ id:'hyeongjo', name:'형조판서', duty:'규칙 및 리스크 검토', outfit:'보라색 관복 · 인장', robe:'#805b94', shade:'#523d67', highlight:'#b185b1', hat:'samo', beard:'long', accessory:'seal' }),
   character({ id:'gongjo', name:'공조판서', duty:'개발 및 인프라 구축', outfit:'옥색 관복 · 작업 망치', robe:'#459e83', shade:'#306c66', highlight:'#85c7a0', hat:'samo', beard:'none', accessory:'hammer' }),
-  character({ id:'sagwan', name:'사관', duty:'대화 기록 및 요약', outfit:'연회색 관복 · 유건 · 붓', robe:'#a4ad9c', shade:'#6e8077', highlight:'#d3d6bb', hat:'scholar', beard:'none', accessory:'brush' }),
+  character({ id:'sagwan', name:'사관', duty:'대화 기록 및 요약', outfit:'연회색 관복 · 사모 · 붓', robe:'#a4ad9c', shade:'#6e8077', highlight:'#d3d6bb', hat:'samo', beard:'none', accessory:'brush' }),
 ];
 
 export function findCharacter(id: string) {
@@ -95,4 +110,16 @@ export function spriteFrame(actor: CourtCharacter, state: AnimationState = 'idle
   const frames = actor.animations[activeState];
   const index = Number.isFinite(frameIndex) ? Math.max(0, Math.floor(frameIndex)) % frames.length : 0;
   return { frame: frames[index], activeState };
+}
+
+export function spriteFrameAt(actor: CourtCharacter, state: AnimationState, elapsedMs: number) {
+  const activeState = actor.animations[state].length ? state : 'idle';
+  const frames = actor.animations[activeState];
+  const duration = frames.reduce((sum, frame) => sum + frame.durationMs, 0);
+  let time = Math.max(0, elapsedMs) % duration;
+  for (const frame of frames) {
+    if (time < frame.durationMs) return { frame, activeState };
+    time -= frame.durationMs;
+  }
+  return { frame:frames[0], activeState };
 }

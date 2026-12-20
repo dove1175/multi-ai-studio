@@ -9,6 +9,7 @@ from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from multi_ai_studio.domain.court import Appointment, CourtConfig, default_court
+from multi_ai_studio.domain.annals import Annal, MinisterOpinion, initial_title, record_meeting
 
 from multi_ai_studio.database.config import PostgresSettings
 from multi_ai_studio.domain.exceptions import (
@@ -59,12 +60,14 @@ class PostgresConversationRepository:
             connection.execute(sql.SQL(script).format(schema=self._schema), prepare=False)
             migration = files("multi_ai_studio.repositories").joinpath("sql/002_court.sql").read_text(encoding="utf-8")
             connection.execute(sql.SQL(migration).format(schema=self._schema), prepare=False)
+            migration = files("multi_ai_studio.repositories").joinpath("sql/003_annals.sql").read_text(encoding="utf-8")
+            connection.execute(sql.SQL(migration).format(schema=self._schema), prepare=False)
             version = connection.execute(
                 sql.SQL("SELECT max(version) AS version FROM {}.schema_migrations").format(
                     self._schema
                 )
             ).fetchone()["version"]
-            if version != 2:
+            if version != 3:
                 raise StorageTransactionError("지원하지 않는 DB 스키마 버전입니다.")
 
     def get_court(self, conversation_id: str) -> CourtConfig:
@@ -81,7 +84,8 @@ class PostgresConversationRepository:
                 return default_court()
             try:
                 return CourtConfig(tuple(Appointment(**item) for item in row["config"]["appointments"]),
-                                   tuple(row["config"]["execution_order"]), row["version"])
+                                   tuple(row["config"]["execution_order"]), row["version"],
+                                   row["config"].get("auto_summary", False))
             except (KeyError, TypeError, ValueError):
                 raise StorageTransactionError("저장된 관직 설정을 읽을 수 없습니다.") from None
 
@@ -110,6 +114,58 @@ class PostgresConversationRepository:
         with self._transaction() as connection:
             connection.execute("SELECT 1")
 
+    def rename(self, conversation_id: str, title: str) -> Conversation:
+        if not isinstance(title, str) or not title.strip() or len(title) > 80:
+            raise ValueError("Invalid conversation title.")
+        with self._transaction() as connection:
+            header = connection.execute(sql.SQL(
+                "UPDATE {}.conversations SET title = %s WHERE conversation_id = %s RETURNING *"
+            ).format(self._schema), (title.strip(), conversation_id)).fetchone()
+            if header is None:
+                raise ConversationNotFoundError("Conversation does not exist.")
+            return self._snapshot(connection, header)
+
+    def delete(self, conversation_id: str) -> None:
+        with self._transaction() as connection:
+            header = connection.execute(sql.SQL(
+                "SELECT conversation_id FROM {}.conversations WHERE conversation_id = %s FOR UPDATE"
+            ).format(self._schema), (conversation_id,)).fetchone()
+            if header is None:
+                raise ConversationNotFoundError("Conversation does not exist.")
+            for table in ("annals", "court_configs", "messages", "conversations"):
+                connection.execute(sql.SQL("DELETE FROM {}.{} WHERE conversation_id = %s").format(
+                    self._schema, sql.Identifier(table)), (conversation_id,))
+
+    @staticmethod
+    def _annal(row) -> Annal:
+        data = dict(row["record"])
+        data["minister_opinions"] = tuple(MinisterOpinion(**item) for item in data["minister_opinions"])
+        for key in ("unresolved_issues", "follow_up_tasks"):
+            data[key] = tuple(data[key])
+        return Annal(**data, created_at=row["created_at"])
+
+    def list_annals(self, conversation_id: str) -> tuple[Annal, ...]:
+        with self._transaction() as connection:
+            header = connection.execute(sql.SQL(
+                "SELECT conversation_id FROM {}.conversations WHERE conversation_id = %s FOR SHARE"
+            ).format(self._schema), (conversation_id,)).fetchone()
+            if header is None:
+                raise ConversationNotFoundError("Conversation does not exist.")
+            rows = connection.execute(sql.SQL(
+                "SELECT record, created_at FROM {}.annals WHERE conversation_id = %s ORDER BY turn_version DESC"
+            ).format(self._schema), (conversation_id,)).fetchall()
+            return tuple(self._annal(row) for row in rows)
+
+    def decide_annal(self, conversation_id: str, annal_id: str, decision: str) -> Annal:
+        with self._transaction() as connection:
+            row = connection.execute(sql.SQL(
+                "UPDATE {}.annals SET record = jsonb_set(record, '{{king_decision}}', %s) "
+                "WHERE conversation_id = %s AND annal_id = %s RETURNING record, created_at"
+            ).format(self._schema), (Jsonb(decision), conversation_id, annal_id)).fetchone()
+            if row is None:
+                raise ConversationNotFoundError("Annal does not exist.")
+            return self._annal(row)
+
     def list_conversations(
         self, *, limit: int = 20, offset: int = 0,
     ) -> tuple[ConversationSummary, ...]:
@@ -118,7 +174,7 @@ class PostgresConversationRepository:
         with self._transaction() as connection:
             rows = connection.execute(
                 sql.SQL(
-                    "SELECT c.conversation_id, c.version, c.created_at, "
+                    "SELECT c.conversation_id, c.version, c.created_at, c.title, "
                     "(SELECT count(*) FROM {schema}.messages m "
                     " WHERE m.conversation_id = c.conversation_id) AS message_count "
                     "FROM {schema}.conversations c "
@@ -144,7 +200,7 @@ class PostgresConversationRepository:
             # A shared parent-row lock keeps header/version and message reads consistent.
             header = connection.execute(
                 sql.SQL(
-                    "SELECT conversation_id, version, created_at FROM {}.conversations "
+                    "SELECT conversation_id, version, created_at, title FROM {}.conversations "
                     "WHERE conversation_id = %s FOR SHARE"
                 ).format(self._schema), (conversation_id,),
             ).fetchone()
@@ -165,7 +221,7 @@ class PostgresConversationRepository:
         with self._transaction() as connection:
             header = connection.execute(
                 sql.SQL(
-                    "SELECT conversation_id, version, created_at FROM {}.conversations "
+                    "SELECT conversation_id, version, created_at, title FROM {}.conversations "
                     "WHERE conversation_id = %s FOR UPDATE"
                 ).format(self._schema), (conversation_id,),
             ).fetchone()
@@ -203,13 +259,22 @@ class PostgresConversationRepository:
                 cursor.executemany(statement, rows)
             updated = connection.execute(
                 sql.SQL(
-                    "UPDATE {}.conversations SET version = version + 1 "
+                    "UPDATE {}.conversations SET version = version + 1, title = CASE WHEN title = '' THEN %s ELSE title END "
                     "WHERE conversation_id = %s AND version = %s "
-                    "RETURNING conversation_id, version, created_at"
-                ).format(self._schema), (conversation_id, expected_version),
+                    "RETURNING conversation_id, version, created_at, title"
+                ).format(self._schema), (initial_title(current.messages + messages), conversation_id, expected_version),
             ).fetchone()
             if updated is None:
                 raise ConversationConflictError("Conversation changed; reload before retrying.")
+            annal = record_meeting(conversation_id, updated["version"], messages)
+            if annal is not None:
+                data = asdict(annal)
+                del data["created_at"]
+                connection.execute(sql.SQL(
+                    "INSERT INTO {}.annals (conversation_id, annal_id, turn_version, created_at, record) "
+                    "VALUES (%s, %s, %s, %s, %s)"
+                ).format(self._schema), (conversation_id, annal.annal_id, annal.turn_version,
+                                        annal.created_at, Jsonb(data)))
             saved = self._snapshot(connection, updated)
         return saved
 
@@ -238,6 +303,7 @@ class PostgresConversationRepository:
             return Conversation(
                 conversation_id=header["conversation_id"], version=header["version"],
                 created_at=header["created_at"], messages=messages,
+                title=header["title"],
             )
         except (KeyError, TypeError, ValueError):
             raise StorageTransactionError("저장된 대화 기록 형식을 읽을 수 없습니다.") from None

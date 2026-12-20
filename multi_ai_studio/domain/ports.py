@@ -1,6 +1,7 @@
 """Contracts for replacing AI and persistence without changing the service."""
 
 from typing import Protocol
+from multi_ai_studio.domain.annals import Annal
 from multi_ai_studio.domain.court import CourtConfig
 
 from multi_ai_studio.domain.models import (
@@ -25,6 +26,18 @@ class AIProvider(Protocol):
 
 
 class ConversationRepository(Protocol):
+    def rename(self, conversation_id: str, title: str) -> Conversation:
+        ...
+
+    def delete(self, conversation_id: str) -> None:
+        ...
+
+    def list_annals(self, conversation_id: str) -> tuple["Annal", ...]:
+        ...
+
+    def decide_annal(self, conversation_id: str, annal_id: str, decision: str) -> "Annal":
+        ...
+
     def get_court(self, conversation_id: str) -> CourtConfig:
         ...
 

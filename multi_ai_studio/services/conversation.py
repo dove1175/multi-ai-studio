@@ -1,8 +1,9 @@
 """Sequential agent execution with shared context and atomic turn storage."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
-from multi_ai_studio.domain.exceptions import ProviderResponseError
+from multi_ai_studio.domain.exceptions import ConversationConflictError, ProviderRateLimitError, ProviderResponseError
+from multi_ai_studio.services.execution import ExecutionEvent
 from multi_ai_studio.domain.models import (
     AgentConfig,
     Conversation,
@@ -41,6 +42,9 @@ class ConversationService:
         conversation_id: str,
         user_input: str,
         agents: Sequence[AgentConfig],
+        *,
+        on_event: Callable[[ExecutionEvent], None] | None = None,
+        cancelled: Callable[[], bool] | None = None,
     ) -> TurnResult:
         user_message = Message(role=Role.USER, content=user_input)
         agents = tuple(agents)
@@ -54,7 +58,17 @@ class ConversationService:
         history = conversation.messages[-self._max_history_messages :]
         pending: list[Message] = [user_message]
 
+        def check_cancelled():
+            if cancelled is not None and cancelled():
+                raise ConversationConflictError("Meeting connection closed; inspect history.")
+
+        def notify(phase, agent, limited=False):
+            if on_event is not None:
+                on_event(ExecutionEvent(phase, agent.agent_id, limited))
+
         for agent, provider in zip(agents, providers, strict=True):
+            check_cancelled()
+            notify("agent_started", agent)
             # Recheck the allowed free/subscription route immediately before each invocation.
             self._registry.get(agent.provider_id)
             request = GenerationRequest(
@@ -63,6 +77,7 @@ class ConversationService:
                 + history
                 + tuple(pending),
             )
+            notify("agent_generating", agent)
             try:
                 response = provider.generate(request)
                 if not isinstance(response, GenerationResult):
@@ -84,16 +99,23 @@ class ConversationService:
                         prompt_tokens=response.prompt_tokens,
                     )
                 )
-            except ProviderResponseError:
+            except ProviderResponseError as error:
+                limited = isinstance(error, ProviderRateLimitError) or (
+                    getattr(error, "code", None) == "subscription_sharing_usage_limit_exceeded"
+                )
+                notify("agent_failed", agent, limited)
                 # Adapters expose only sanitized application errors, retaining their type.
                 raise
             except Exception:
+                notify("agent_failed", agent)
                 # Do not expose credentials, raw request data, or vendor errors.
                 # No message is persisted until every agent has succeeded.
                 raise ProviderResponseError(
                     f"Agent '{agent.agent_id}' could not produce a valid response."
                 ) from None
 
+            notify("agent_completed", agent)
+        check_cancelled()
         saved = self._repository.append_messages(
             conversation_id,
             tuple(pending),

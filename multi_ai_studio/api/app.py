@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from starlette.concurrency import run_in_threadpool
 
+from multi_ai_studio.api.court_progress import MeetingGate
 from multi_ai_studio.api.errors import register_error_handlers
 from multi_ai_studio.api.middleware import LocalOnlyMiddleware
 from multi_ai_studio.api.routes import router
@@ -27,6 +28,7 @@ def create_app(
             require_provider_keys=False
         )
         application.state.settings = selected
+        application.state.meeting_gate = MeetingGate()
         application.state.chatgpt_sessions = chatgpt_sessions or ChatGPTSessions(
             ChatGPTConfig.from_env(api_port=selected.api_port)
         )

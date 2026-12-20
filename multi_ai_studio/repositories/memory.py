@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from threading import RLock
+from multi_ai_studio.domain.annals import Annal, initial_title, record_meeting
 from multi_ai_studio.domain.court import CourtConfig, default_court
 
 from multi_ai_studio.domain.exceptions import (
@@ -16,6 +17,37 @@ class InMemoryConversationRepository:
         self._conversations: dict[str, Conversation] = {}
         self._lock = RLock()
         self._courts: dict[str, CourtConfig] = {}
+        self._annals: dict[str, tuple[Annal, ...]] = {}
+
+    def rename(self, conversation_id: str, title: str) -> Conversation:
+        if not isinstance(title, str) or not title.strip() or len(title) > 80:
+            raise ValueError("Invalid conversation title.")
+        with self._lock:
+            updated = replace(self.get(conversation_id), title=title.strip())
+            self._conversations[conversation_id] = updated
+            return updated
+
+    def delete(self, conversation_id: str) -> None:
+        with self._lock:
+            self.get(conversation_id)
+            self._annals.pop(conversation_id, None)
+            self._courts.pop(conversation_id, None)
+            del self._conversations[conversation_id]
+
+    def list_annals(self, conversation_id: str) -> tuple[Annal, ...]:
+        with self._lock:
+            self.get(conversation_id)
+            return self._annals.get(conversation_id, ())
+
+    def decide_annal(self, conversation_id: str, annal_id: str, decision: str) -> Annal:
+        with self._lock:
+            records = self.list_annals(conversation_id)
+            for item in records:
+                if item.annal_id == annal_id:
+                    updated = replace(item, king_decision=decision)
+                    self._annals[conversation_id] = tuple(updated if a == item else a for a in records)
+                    return updated
+            raise ConversationNotFoundError("Annal does not exist.")
 
     def get_court(self, conversation_id: str) -> CourtConfig:
         with self._lock:
@@ -45,7 +77,7 @@ class InMemoryConversationRepository:
                 key=lambda item: (-item.created_at.timestamp(), item.conversation_id),
             )[offset:offset + limit]
             return tuple(
-                ConversationSummary(item.conversation_id, item.version, item.created_at, len(item.messages))
+                ConversationSummary(item.conversation_id, item.version, item.created_at, len(item.messages), item.title)
                 for item in conversations
             )
 
@@ -84,6 +116,10 @@ class InMemoryConversationRepository:
                 current,
                 messages=current.messages + messages,
                 version=current.version + 1,
+                title=current.title or initial_title(current.messages + messages),
             )
+            annal = record_meeting(conversation_id, updated.version, messages)
+            if annal is not None:
+                self._annals[conversation_id] = (annal,) + self._annals.get(conversation_id, ())
             self._conversations[conversation_id] = updated
             return updated

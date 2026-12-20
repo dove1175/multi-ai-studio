@@ -14,8 +14,10 @@
 - 조선 관직 10개의 Provider·모델·역할 프롬프트를 대화방별로 임명하고, 선택한 신하만 원하는 순서로 협업시킬 수 있습니다.
 - HTTP 호출에는 `httpx`, 설정 파일 읽기에는 `python-dotenv`를 사용하며 테스트 도구는 기존 `unittest`를 유지합니다.
 - Nginx 웹·FastAPI·PostgreSQL 16의 Docker Compose 3-Tier 환경과 대화 기록 영구 저장을 제공합니다. 호스트 개발의 기존 메모리 모드도 유지합니다.
-- 2D 픽셀 궁궐과 왕·신하 10명의 고유 도트 캐릭터, 정수 배율 확대 및 관직별 외형을 제공합니다. [미술·애니메이션 확장 구조](docs/pixel-art.md)를 참고하세요.
-- 걷기·업무·휴식 애니메이션, 사관 자동 요약, AWS 배포, 유료 API, OpenClaw 및 Kubernetes 배포는 구현하지 않았습니다.
+- 근정전 내부를 모티브로 직접 그린 전체 화면 픽셀 궁궐, 어좌에 앉은 왕과 신하 10명, 선택형 관직 설정 및 별도 회의록 패널을 제공합니다. [화면 구성·검증 결과](docs/throne-room-ui.md), [도트 미술·애니메이션 구조](docs/pixel-art.md)를 참고하세요.
+- 실제 회의 SSE 이벤트에 맞춘 걷기·문서 작성·보고·복귀 및 한도 초과 퇴청, 모션 감소 옵션을 제공합니다. [실행 상태와 검증 방법](docs/court-execution.md)을 참고하세요.
+- 사관의 선택형 회의 요약·대화방별 실록과 대화 이름 변경·확인 후 삭제를 제공합니다. 자동 요약 기본값은 OFF입니다.
+- Muse는 공식 연동 확인 전까지 구현하지 않습니다. AWS 배포, 유료 API, OpenClaw 및 Kubernetes 배포는 구현하지 않았습니다.
 
 ## 조선 관직 기반 협업
 
@@ -36,11 +38,13 @@
 
 ### 화면에서 사용
 
-1. 대화방을 만들거나 선택하고 **조선 관직 협업 사용**을 켭니다. 기존 Planner/Reviewer 모드는 그대로 남습니다.
-2. 관직별 상세 항목에서 Provider·모델·역할 프롬프트를 임명합니다. 기본 임명은 모두 Mock(`mock-v1`), 기본 회의 참여는 영의정 → 좌의정입니다.
-3. **회의 참여 신하** 체크박스와 ↑/↓ 버튼으로 참여자·실행 순서를 정합니다. 최소 1명, 최대 10명이며 같은 관직을 중복 실행하지 않습니다.
-4. **관직 설정 저장 및 호출 계획 확인**을 누릅니다. 변경한 설정은 저장 전 실행할 수 없습니다. PostgreSQL 모드에서는 대화방을 다시 열거나 서버를 재시작해도 임명·지침·순서가 복원됩니다. 메모리 모드는 프로세스 종료 시 사라집니다.
-5. 실행할 AI 수, 예상 생성 호출, 원격 HTTP 최소 호출을 확인하고 **왕의 질문 → 관직 회의 실행**을 누릅니다. 선택하지 않은 관직은 어댑터 생성·생성 호출·키/계정 요구 대상에서 제외됩니다.
+1. 왼쪽 **새 대화**로 대화방을 만들거나 **대화방**에서 기존 기록을 선택합니다. 기본 화면은 근정전 조정이며 기본 임명은 모두 Mock(`mock-v1`), 기본 참여 순서는 영의정 → 좌의정입니다.
+2. 궁궐의 신하를 클릭하면 해당 관직의 설정만 오른쪽에 열립니다. Provider·모델·역할 프롬프트를 임명합니다. 개인 계정과 학교 계정은 별도로 표시됩니다.
+3. **이번 회의 참여**와 ↑/↓ 버튼으로 참여자·실행 순서를 정한 뒤 **임명 설정 저장**을 누릅니다. 최소 1명, 최대 10명이며 같은 관직을 중복 실행하지 않습니다. 저장 전에는 실행할 수 없습니다.
+4. 패널을 닫고 하단 **왕의 명령**에 질문을 입력한 뒤 **회의 시작**을 누릅니다. 선택한 신하만 저장된 순서로 실행됩니다. 예상 생성 횟수는 하단에 표시되며 설정·계획 API는 기존과 동일합니다.
+5. 답변은 왼쪽 **회의록**에서 Provider·모델·사용량·종료 사유와 함께 확인합니다. PostgreSQL 모드에서는 대화방과 임명·역할·순서가 재시작 후에도 복원됩니다. 메모리 모드는 서버 종료 시 사라집니다.
+
+ChatGPT 연결은 **설정 → 계정 연결**에서 관리합니다. 기존 Planner/Reviewer 화면은 **설정 → 기존 2모델 협업 도구**에서 별도로 열 수 있습니다. 기본 궁궐에는 긴 설정 목록이나 중복 인물 카드를 표시하지 않습니다.
 
 Mock·직접 Gemini·Groq는 기존 고정 모델만 사용합니다. ChatGPT는 기존 계정 연결·구독 설정과 공식 목록을 재사용합니다. Timely 4종은 관직별 **공식 모델 목록 조회**를 직접 눌러 선택합니다. 저장된 모델 ID는 원격 조회 없이 복원하고, 실제 실행 직전에 기존 Provider가 공식 목록으로 재검증합니다. Provider 선택·설정 저장·계획 확인만으로 원격 목록이나 AI 생성을 실행하지 않습니다. 모델 재조회는 같은 Provider를 쓰는 관직의 선택을 초기화합니다.
 
@@ -48,7 +52,11 @@ Mock·직접 Gemini·Groq는 기존 고정 모델만 사용합니다. ChatGPT는
 
 각 신하는 자신의 역할 지침, 기존 최근 대화(`STUDIO_MAX_HISTORY_MESSAGES`, 기본 50개), 이번 질문과 **이번 회의에서 앞서 실행된 모든 답변**을 받습니다. 이번 회의의 선행 답변은 과거 기록 개수 제한으로 잘라내지 않습니다. 모든 신하가 성공해야 질문과 답변을 한 번에 저장하며, 실패하면 이후 신하는 실행하지 않습니다. 이미 소모한 외부 크레딧은 되돌릴 수 없습니다.
 
-사관은 **사용자가 참여자로 선택할 때만** 일반 신하처럼 실행합니다. 백그라운드 자동 요약·추가 사관 호출·타이쿤 화면·캐릭터 애니메이션은 구현하지 않았습니다.
+사관은 **이번 회의 참여** 또는 **회의 종료 시 자동 요약**을 선택하면 모든 신하의 보고 뒤에 **한 번만** 실행됩니다. 자동 요약 기본값은 OFF이며, 둘 다 선택해도 중복 호출하지 않습니다. 기존 Provider·모델 선택과 OAuth를 그대로 사용하며 사관 호출도 예상 횟수에 포함합니다. 궁궐의 이동·업무·보고·복귀는 기존 단일 POST SSE 실행 상태에 연결됩니다.
+
+왼쪽 **실록**에서 선택한 대화방의 사관 요약, 각 신하의 의견, 미해결 쟁점, 후속 과제를 확인합니다. **왕의 최종 결정**은 AI가 추정하지 않고 사용자가 직접 입력·저장합니다. 사관 없는 회의는 기존 회의록에만 남습니다. 사관 응답이 JSON 형식이 아니거나 잘려도 원문을 보존하며 추가 보정 호출·재시도는 하지 않습니다.
+
+대화 목록의 **⋯ → 이름 변경 / 삭제**로 관리합니다. 첫 질문을 공백 정리 후 최대 80자로 제목에 저장하며 별도 AI 호출은 없습니다. 수동 이름은 후속 회의에서 덮어쓰지 않습니다. 삭제 확인 전에는 삭제하지 않고, 확인하면 해당 대화의 메시지·관직 설정·실록을 하나의 트랜잭션으로 삭제합니다. 다른 대화방은 유지합니다. 이름·삭제 결과·실록은 PostgreSQL에서 재시작 후에도 유지되며 메모리 모드는 임시 저장입니다. [상세 동작·운영 적용·검증 결과](docs/annals.md)를 참고하세요.
 
 ### 관직 API
 
@@ -56,11 +64,11 @@ Mock·직접 Gemini·Groq는 기존 고정 모델만 사용합니다. ChatGPT는
 | --- | --- |
 | `GET /court/offices` | 왕과 관직 10개의 ID·명칭·역할 |
 | `GET /conversations/{id}/court` | 임명·지침·참여 순서·설정 버전 조회 (미설정 대화는 Mock 기본값, 버전 0) |
-| `PUT /conversations/{id}/court` | `appointments` 10개, `execution_order`, 현재 `version`으로 전체 설정 저장 |
+| `PUT /conversations/{id}/court` | `appointments` 10개, `execution_order`, 현재 `version`, `auto_summary`(기본 false)로 전체 설정 저장 |
 | `GET /conversations/{id}/court/plan` | AI 수·생성 호출·최소 목록/HTTP 호출 수, 설정 버전 조회. AI 호출 없음 |
 | `POST /conversations/{id}/court/meetings` | `prompt`, `config_version`, 필요한 경우 `chatgpt_account_id`로 저장된 순서 실행 |
 
-`appointments`의 항목은 `office_id`, `provider_id`, `model_name`, `system_prompt`입니다. `execution_order`에 나열한 관직만 해당 순서로 실행합니다. 설정 저장 시 예상 버전이 다르거나 실행 요청의 `config_version`이 오래되면 **409**, 알 수 없는 관직·Provider, 중복 참여/임명, 빈 지침·모델, 추가 필드는 **422**입니다. 자동 재시도하지 말고 설정을 다시 조회하세요. 회의 도중 설정을 바꾸더라도 이미 시작한 회의는 시작 시점의 불변 설정으로 진행합니다.
+`appointments`의 항목은 `office_id`, `provider_id`, `model_name`, `system_prompt`입니다. `execution_order`에 나열한 신하를 순서대로 실행하되 사관은 항상 마지막입니다. `auto_summary=true`이면 사관을 실행 목록 마지막에 중복 없이 추가합니다. 설정 저장 시 예상 버전이 다르거나 실행 요청의 `config_version`이 오래되면 **409**, 알 수 없는 관직·Provider, 중복 참여/임명, 빈 지침·모델, 추가 필드는 **422**입니다. 자동 재시도하지 말고 설정을 다시 조회하세요. 회의 도중 설정을 바꾸더라도 이미 시작한 회의는 시작 시점의 불변 설정으로 진행합니다.
 
 예를 들어 GET으로 받은 설정의 `execution_order`를 `["gongjo", "uuijeong", "jwauijeong"]`으로 수정해 PUT으로 저장한 뒤, 반환된 설정 버전을 사용합니다.
 
@@ -75,7 +83,7 @@ Mock·직접 Gemini·Groq는 기존 고정 모델만 사용합니다. ChatGPT는
 
 ### 데이터 보존형 마이그레이션과 안전한 검증
 
-`repositories/sql/002_court.sql`은 `messages.office_name` nullable 열과 `court_configs` 테이블만 추가합니다. 대화·기존 메시지·볼륨을 삭제하거나 과거 발화자를 다시 매핑하지 않습니다. 초기화는 기존 advisory 트랜잭션 잠금 아래 v1 → v2를 멱등 적용하고, 설정 버전은 대화 메시지 버전과 별도로 관리합니다. **새 백엔드를 PostgreSQL에 연결해 시작하면 마이그레이션이 적용되므로, 운영 적용은 사용자가 백업·점검 후 별도로 진행해야 합니다.**
+`002_court.sql`은 관직명 열과 관직 설정 테이블을, `003_annals.sql`은 대화 제목 열과 실록 테이블을 추가합니다. 대화·기존 메시지·볼륨을 삭제하거나 과거 발화자를 다시 매핑하지 않습니다. 초기화는 기존 advisory 트랜잭션 잠금 아래 v1 → v2 → v3를 멱등 적용하고, 설정 버전은 대화 메시지 버전과 별도로 관리합니다. **새 백엔드를 PostgreSQL에 연결해 시작하면 마이그레이션이 적용되므로, 운영 적용은 사용자가 백업·점검 후 별도로 진행해야 합니다.**
 
 실제 환경 파일·운영 DB·AI에 접근하지 않는 회귀 검증:
 
@@ -85,7 +93,7 @@ python -m tests.run_offline
 
 프런트엔드는 `frontend/`에서 `npm test`, `npm run build`로 검증합니다. `tests/test_court.py`는 10개 관직 전체 Mock 실행, 순서·문맥·역할 지침, 미선택 제외, 혼합 Provider 모의 응답, 호출 계획, 원자 실패, 복원·버전 충돌과 기존 API 호환성을 검증합니다. UI 테스트는 설정·참여자·순서·수동 모델 조회·계획·실행과 과거 관직 표시를 검증합니다.
 
-`tests/test_court_postgres.py`는 **별도로 만든 일회용 PostgreSQL**의 임의 loopback 포트를 `STUDIO_COURT_TEST_PORT`로 지정할 때만 실행합니다. 공개된 테스트 전용 DB/사용자 `court_test`, 비밀번호 `court_test_only`를 사용하고 `.env`/`.env.db`를 읽지 않습니다. 운영 포트를 지정하지 마세요. v1 기존 행 보존·반복 마이그레이션·설정/답변 복원·동시 저장 충돌을 검증합니다. 테스트 스키마는 일회용 컨테이너 제거 시 함께 사라지며 기존 DB에 대한 삭제 명령은 없습니다.
+`tests/test_court_postgres.py`는 **별도로 만든 일회용 PostgreSQL**의 임의 loopback 포트를 `STUDIO_COURT_TEST_PORT`로 지정할 때만 실행합니다. 공개된 테스트 전용 DB/사용자 `court_test`, 비밀번호 `court_test_only`를 사용합니다. `python -m tests.run_annals_postgres`로 실행하면 실제 환경 파일과 원격 AI HTTP 접근도 차단합니다. 운영 포트를 지정하지 마세요. v1/v2 보존·멱등 마이그레이션·설정/답변/실록/제목 복원·동시 저장·범위 삭제·오류 롤백을 검증합니다. 테스트 스키마는 일회용 컨테이너 제거 시 함께 사라집니다.
 
 비밀 환경 파일을 읽거나 서비스를 재시작하지 않고 **이미지만** 재빌드:
 
@@ -500,7 +508,7 @@ PostgreSQL 모드에서 API와 CLI는 동일한 DB와 스키마를 사용합니�
 
 ## React 프런트엔드 실행 — Git Bash
 
-`frontend/`는 React + Vite + TypeScript로 구성한 기능 중심 UI입니다. Node.js는 `22.12+`(22.x), `24.x` 또는 `26+`와 npm이 필요합니다. 설치된 버전은 `node --version`, `npm --version`으로 확인합니다. Python은 기존 Conda 환경을 계속 사용합니다.
+`frontend/`는 React + Vite + TypeScript로 구성한 전체 화면 조선 조정 UI입니다. Node.js는 `22.12+`(22.x), `24.x` 또는 `26+`와 npm이 필요합니다. 설치된 버전은 `node --version`, `npm --version`으로 확인합니다. Python은 기존 Conda 환경을 계속 사용합니다.
 
 위 FastAPI 실행 명령으로 **첫 번째 터미널**에서 백엔드를 실행한 뒤, **두 번째 Git Bash 터미널**에서 실행합니다.
 
@@ -512,9 +520,9 @@ npm ci
 npm run dev
 ```
 
-[프런트엔드 열기](http://127.0.0.1:5173) → **새 대화방 만들기** → 질문 입력 → **협업 실행** 순서로 사용합니다. 두 모델의 기본값은 항상 Mock입니다. 기존 대화는 왼쪽 목록에서 선택하고 같은 대화에 질문을 계속 보낼 수 있습니다. 목록은 20개씩 추가 조회합니다. 선택한 대화 ID는 주소의 `?conversation=...`에 남아 페이지 새로고침 후 복원됩니다. PostgreSQL 모드는 백엔드 재시작 후에도 복원되며, 메모리 모드는 서버 종료 시 초기화됩니다.
+[프런트엔드 열기](http://127.0.0.1:5173) → 왼쪽 **새 대화** → 하단 질문 입력 → **회의 시작** 순서로 사용합니다. 새 대화의 신하 10명은 모두 Mock이며 기본 참여자는 영의정·좌의정입니다. 기존 대화는 왼쪽 **대화방**에서 선택하고 같은 대화에 질문을 계속 보낼 수 있습니다. 목록은 20개씩 추가 조회합니다. 선택한 대화 ID는 주소의 `?conversation=...`에 남아 페이지 새로고침 후 복원됩니다. PostgreSQL 모드는 백엔드 재시작 후에도 복원되며, 메모리 모드는 서버 종료 시 초기화됩니다. 화면 예시와 검증 결과는 [근정전 UI 문서](docs/throne-room-ui.md)를 참고하세요.
 
-Planner와 Reviewer는 각각 Mock(`mock-v1`), 직접 연결 Gemini(`gemini-3.1-flash-lite`), GPT-OSS(`openai/gpt-oss-120b`, Provider ID `groq`), ChatGPT 구독, Timely 학교 GPT·Claude·Gemini·Solar를 선택할 수 있습니다. 선택은 다음 질문에 적용되며, 저장된 답변에는 서버가 반환한 실제 에이전트·Provider·모델명을 표시합니다. 실제 모델 선택 후 전송하면 해당 API를 호출하므로, API를 호출하지 않는 검증은 두 선택을 Mock으로 유지합니다. 프런트엔드 테스트의 AI 응답은 모두 모의 응답입니다.
+신하별 설정과 기존 Planner/Reviewer 도구에서는 Mock(`mock-v1`), 직접 연결 Gemini(`gemini-3.1-flash-lite`), GPT-OSS(`openai/gpt-oss-120b`, Provider ID `groq`), ChatGPT 구독, Timely 학교 GPT·Claude·Gemini·Solar를 선택할 수 있습니다. 선택은 다음 질문에 적용되며, 저장된 답변에는 서버가 반환한 실제 에이전트·Provider·모델명을 표시합니다. 실제 모델 선택 후 전송하면 해당 API를 호출하므로, API를 호출하지 않는 검증은 두 선택을 Mock으로 유지합니다. 프런트엔드 테스트의 AI 응답은 모두 모의 응답입니다.
 
 화면은 로딩·요청 오류·토큰 한도에 따른 응답 잘림을 표시하고, 펼칠 수 있는 응답 메타데이터에서 종료 사유·토큰 한도·제공된 사용량을 확인할 수 있습니다. 미제공 사용량을 0으로 추정하지 않습니다. 전송 중에는 중복 실행을 막으며 자동 재요청·자동 이어 쓰기·유료 모델 전환은 없습니다. 오류 시 입력을 보존합니다. 전송 오류 뒤에는 **기록 새로고침**으로 저장 여부를 확인한 후 다시 실행하세요. 서버 저장 후 후속 조회만 실패한 경우에도 반환된 답변은 화면에 남습니다.
 
@@ -675,13 +683,15 @@ python -X utf8 -m multi_ai_studio --conversation-id $conversationId --show-histo
 
 ### 저장 구조와 오류 처리
 
-`multi_ai_studio/repositories/sql/001_init.sql`과 `PostgresConversationRepository.initialize_schema()`가 초기화를 담당합니다. 최초 PostgreSQL 선택 시에도 자동 초기화하며, 반복 실행은 기존 데이터를 보존합니다. 운영 코드에는 테이블·행·볼륨 삭제나 기록 초기화 기능을 추가하지 않았습니다.
+`multi_ai_studio/repositories/sql/001_init.sql`부터 `003_annals.sql`까지와 `PostgresConversationRepository.initialize_schema()`가 초기화를 담당합니다. 최초 PostgreSQL 선택 시에도 자동 초기화하며, 반복 실행은 기존 데이터를 보존합니다. 마이그레이션은 테이블·행·볼륨을 삭제하지 않습니다. 별도의 사용자 확인을 거친 대화 삭제 API만 지정한 대화의 관련 행을 트랜잭션으로 삭제합니다.
 
 | 테이블 | 저장 내용 |
 | --- | --- |
 | `studio.schema_migrations` | 적용된 초기 스키마 버전과 적용 시각 |
-| `studio.conversations` | 대화 ID, 버전, UTC 생성 시각 |
+| `studio.conversations` | 대화 ID, 제목, 버전, UTC 생성 시각 |
 | `studio.messages` | 대화·메시지 ID, 순서, 턴 버전, 역할, 질문/답변 본문, 에이전트, Provider, 모델, 종료 사유, 출력 한도, 토큰 사용량, UTC 생성 시각 |
+| `studio.court_configs` | 대화별 관직 임명·역할·참여·순서·자동 요약 설정과 독립 버전 |
+| `studio.annals` | 대화별 사관 요약·신하 의견·미해결 쟁점·후속 과제·사용자 결정·출처 |
 
 질문은 `role=user`, 답변은 `role=assistant`로 저장합니다. 토큰 필드는 `prompt_tokens`, `completion_tokens`, `reasoning_tokens`이며, API에서 제공하지 않는 값과 Mock 사용량은 SQL `NULL`로 남깁니다. Groq와 Gemini의 원본 토큰 카운터는 제공하는 API의 의미 그대로 기록하며, 과금액이나 통합 토큰 합계를 추정하지 않습니다. `created_at`은 생성 시각이며 생성에 걸린 시간은 아닙니다.
 
@@ -933,11 +943,15 @@ FastAPI 테스트는 loopback TestClient로 대화 생성·목록·협업·이�
 | `frontend/package.json`, `frontend/package-lock.json` | React/Vite 런타임·테스트 의존성과 고정 설치 정보 |
 | `frontend/vite.config.ts`, `frontend/tsconfig.json` | 로컬 서버·API 프록시·Vitest·엄격한 TypeScript 설정 |
 | `frontend/index.html`, `frontend/src/main.tsx` | 한국어 문서와 React 진입점 |
-| `frontend/src/App.tsx` | 대화 목록·생성·복원·질문·에이전트별 선택·로딩·오류 |
+| `frontend/src/App.tsx` | 전체 화면 조정, 대화방·회의록·계정 패널, 명령과 SSE 실행 연결 |
+| `frontend/src/ClassicStudio.tsx` | 설정에서 여는 기존 Planner/Reviewer 협업 도구 |
+| `frontend/src/hooks/useCourtRoom.ts` | 기존 관직 API·임명·실행 계획·단일 SSE 요청 관리 |
+| `frontend/src/components/CourtDrawer.tsx` | 선택한 관직 하나의 Provider·모델·역할·참여·순서 편집 |
+| `frontend/src/components/PalaceInterior.tsx`, `CourtFigure.tsx`, `PalaceScene.tsx` | 직접 작성한 궁궐 도트 아트, 왕·신하 렌더링과 실제 상태 기반 배치 |
 | `frontend/src/api.ts`, `frontend/src/types.ts` | FastAPI 공개 DTO와 비밀값 없는 상대 경로 HTTP 클라이언트 |
 | `frontend/src/components/MessageCard.tsx` | 발화 주체·실제 모델·종료 사유·사용량·잘림 표시 |
 | `frontend/src/components/SafeMarkdown.tsx` | HTML·URL 정제와 외부 이미지 요청 차단 |
-| `frontend/src/styles.css` | 기능 중심의 반응형 화면 |
+| `frontend/src/royal.css`, `styles.css` | 전체 화면 궁궐·선택 패널과 기존 공용 UI 스타일 |
 | `frontend/src/**/*.test.*`, `frontend/src/test/` | 화면·HTTP·Markdown 보안 모의 테스트와 설정 |
 | `Dockerfile.backend` | Python 3.12·런타임 의존성·비루트 FastAPI 이미지 |
 | `frontend/Dockerfile` | Node 빌드 → Nginx 정적 배포 멀티스테이지 이미지 |

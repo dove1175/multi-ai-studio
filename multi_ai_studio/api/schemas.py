@@ -71,6 +71,7 @@ class ConversationResponse(PublicModel):
     version: int
     created_at: datetime
     messages: list[MessageResponse]
+    title: str = ""
 
 
 class ConversationSummaryResponse(PublicModel):
@@ -78,6 +79,22 @@ class ConversationSummaryResponse(PublicModel):
     version: int
     created_at: datetime
     message_count: int
+    title: str = ""
+
+
+class RenameConversationRequest(PublicModel):
+    title: str = Field(min_length=1, max_length=80, strict=True)
+
+    @field_validator("title")
+    @classmethod
+    def title_not_blank(cls, value):
+        if not value.strip():
+            raise ValueError("title must not be blank.")
+        return value.strip()
+
+
+class AnnalDecisionRequest(PublicModel):
+    king_decision: str = Field(max_length=16000, strict=True)
 
 
 class ConversationPageResponse(PublicModel):

@@ -6,6 +6,8 @@ from uuid import UUID
 from fastapi import APIRouter, Body, Query, Request, Response
 
 from multi_ai_studio.api.errors import ProviderConfigurationError
+from multi_ai_studio.domain.annals import Annal
+from multi_ai_studio.api.schemas import RenameConversationRequest, AnnalDecisionRequest
 from multi_ai_studio.api.schemas import (
     ConversationPageResponse, ConversationResponse, ConversationSummaryResponse,
     CreateConversationRequest, ErrorResponse, HealthResponse, MessageResponse,
@@ -80,6 +82,27 @@ def create_conversation(
     request: Request, payload: CreateConversationRequest | None = Body(default=None),
 ):
     return ConversationResponse.model_validate(request.app.state.repository.create())
+
+
+@router.patch("/conversations/{conversation_id}", response_model=ConversationResponse, tags=["대화"])
+def rename_conversation(conversation_id: UUID, payload: RenameConversationRequest, request: Request):
+    return request.app.state.repository.rename(str(conversation_id), payload.title)
+
+
+@router.delete("/conversations/{conversation_id}", status_code=204, tags=["대화"])
+def delete_conversation(conversation_id: UUID, request: Request):
+    request.app.state.repository.delete(str(conversation_id))
+    return Response(status_code=204)
+
+
+@router.get("/conversations/{conversation_id}/annals", response_model=list[Annal], tags=["실록"])
+def list_annals(conversation_id: UUID, request: Request):
+    return request.app.state.repository.list_annals(str(conversation_id))
+
+
+@router.patch("/conversations/{conversation_id}/annals/{annal_id}", response_model=Annal, tags=["실록"])
+def decide_annal(conversation_id: UUID, annal_id: UUID, payload: AnnalDecisionRequest, request: Request):
+    return request.app.state.repository.decide_annal(str(conversation_id), str(annal_id), payload.king_decision)
 
 
 @router.get("/conversations", response_model=ConversationPageResponse, tags=["대화"])

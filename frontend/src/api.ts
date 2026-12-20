@@ -27,6 +27,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
     if (isAborted(error)) throw error;
     throw new ApiError('백엔드에 연결하지 못했습니다. 서버와 프록시 포트를 확인해 주세요.', 'network_error');
   }
+  if (response.status === 204 && response.ok) return undefined as T;
   let data: unknown;
   try {
     data = await response.json();

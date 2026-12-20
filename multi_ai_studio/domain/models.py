@@ -167,6 +167,7 @@ class Conversation:
     messages: tuple[Message, ...] = ()
     version: int = 0
     created_at: datetime = field(default_factory=_now)
+    title: str = ""
 
     def __post_init__(self) -> None:
         _require_text(self.conversation_id, "conversation_id")
@@ -183,6 +184,7 @@ class ConversationSummary:
     version: int
     created_at: datetime
     message_count: int
+    title: str = ""
 
 
 @dataclass(frozen=True, slots=True)

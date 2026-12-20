@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import App from './App';
+import App from './ClassicStudio';
 import { api } from './api';
 import { chatgptApi } from './chatgptApi';
 import { account, ACCOUNT_ID, catalog, connected, disconnected } from './test/chatgptFixtures';

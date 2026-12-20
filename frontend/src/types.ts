@@ -18,6 +18,7 @@ export interface Message {
 }
 
 export interface ConversationSummary {
+  title?: string;
   conversation_id: string;
   version: number;
   created_at: string;
@@ -25,6 +26,7 @@ export interface ConversationSummary {
 }
 
 export interface Conversation {
+  title?: string;
   conversation_id: string;
   version: number;
   created_at: string;

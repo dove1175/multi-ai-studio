@@ -35,7 +35,7 @@ it('왕의 복식과 정수 배율 및 선명한 렌더링 속성을 제공한�
 });
 
 it('미구현 상태는 대기 프레임을 쓰고 향후 걷기 프레임을 독립적으로 추가할 수 있다', () => {
-  const actor = COURT_CHARACTERS[0];
+  const actor = { ...COURT_CHARACTERS[0], animations:{ ...COURT_CHARACTERS[0].animations, walk:[], work:[], rest:[] } };
   for (const state of ['walk', 'work', 'rest'] as const) {
     expect(spriteFrame(actor, state).activeState).toBe('idle');
   }
@@ -46,19 +46,16 @@ it('미구현 상태는 대기 프레임을 쓰고 향후 걷기 프레임을 �
   expect(spriteFrame(animated, 'walk', -1).frame).toEqual(walk[0]);
 });
 
-it('인물 선택과 확대는 로컬 UI만 바꾸며 AI나 설정 API를 호출하지 않는다', async () => {
-  const fetch = vi.fn();
-  vi.stubGlobal('fetch', fetch);
+it('궁궐의 신하 클릭은 설정 선택만 알리고 AI를 호출하지 않는다', async () => {
+  const fetch=vi.fn(), select=vi.fn();
+  vi.stubGlobal('fetch',fetch);
   try {
-    const user = userEvent.setup();
-    render(<PalaceScene />);
-    expect(screen.getByRole('heading', { name: '왕의 집무실' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '병조판서' }));
-    expect(screen.getByRole('button', { name: '병조판서' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('heading', { name: '병조판서' })).toBeInTheDocument();
-    expect(screen.getByText('철청색 관복 · 투구 · 장검')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '2×' }));
-    expect(screen.getByRole('region', { name: /궁궐 전경/ })).toHaveAttribute('data-zoom', '2');
+    const user=userEvent.setup();
+    render(<PalaceScene onSelectOffice={select}/>);
+    await user.click(screen.getByRole('button',{name:'병조판서'}));
+    expect(select).toHaveBeenCalledWith('byeongjo');
+    expect(screen.getAllByRole('button')).toHaveLength(10);
     expect(fetch).not.toHaveBeenCalled();
-  } finally { vi.unstubAllGlobals(); }
+    expect(screen.getByRole('img',{name:/직접 그린 근정전/})).toHaveAttribute('shape-rendering','crispEdges');
+  } finally {vi.unstubAllGlobals();}
 });

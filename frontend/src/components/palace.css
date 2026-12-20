@@ -38,3 +38,10 @@
   .palace-topbar h2 { font-size: 1.05rem; }
   .palace-zoom button { min-width: 32px; padding: 5px; }
 }
+
+.palace-motion { display: flex; gap: 8px; align-items: center; padding: 10px 20px 0; font-size: .75rem; }
+.palace-execution { margin: 0; padding: 10px 20px; font-size: .78rem; color: #3c574a; }
+.palace-roster small { font-size: .6rem; line-height: 1.5; color: #5c6450; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  .palace-panel *, .pixel-character { animation: none !important; transition: none !important; }
+}

@@ -35,7 +35,7 @@ domain/models: 위 구성에서 공유하는 데이터 모델
 
 ## 조선 관직 협업 계층
 
-`domain/court.py`는 왕(사용자)과 10개 AI 관직의 경계를 정의합니다. `Appointment`는 관직 ID·Provider·모델·지침이며, `CourtConfig`는 모든 관직 임명, 선택한 관직의 실행 순서, 별도 설정 버전을 갖는 불변 값입니다. 모든 관직은 정확히 한 번 임명하고 참여 목록은 비어 있지 않은 중복 없는 부분집합이어야 합니다. 기본값은 모든 관직 Mock, 영의정 → 좌의정 참여입니다. 사관도 명시적으로 참여할 때만 실행하고 자동 요약은 하지 않습니다.
+`domain/court.py`는 왕(사용자)과 10개 AI 관직의 경계를 정의합니다. `Appointment`는 관직 ID·Provider·모델·지침이며, `CourtConfig`는 모든 관직 임명, 선택한 관직의 실행 순서, 별도 설정 버전, `auto_summary`(기본 false)를 갖는 불변 값입니다. 모든 관직은 정확히 한 번 임명하고 참여 목록은 비어 있지 않은 중복 없는 부분집합이어야 합니다. 기본값은 모든 관직 Mock, 영의정 → 좌의정 참여입니다. 사관은 명시적 참여 또는 자동 요약 선택 시 마지막에 한 번만 실행합니다. `selected()`와 실행 계획은 같은 유효 순서를 사용합니다.
 
 ```text
 CourtPanel (임명/참여/순서/계획)
@@ -57,11 +57,21 @@ CourtPanel (임명/참여/순서/계획)
 
 ### v2 추가 마이그레이션
 
-`002_court.sql`은 `messages.office_name TEXT NULL`과 `court_configs(conversation_id PK/FK, version, config JSONB)`만 추가합니다. JSON에는 임명 10개와 실행 순서를 저장하며 키·계정 토큰은 포함하지 않습니다. 기존 초기화의 advisory 트랜잭션 잠금 아래 v1과 v2 스크립트를 멱등 적용하고 지원 버전 2를 확인합니다. 실패 시 초기화 전체를 롤백합니다. 기존 행·테이블·볼륨 삭제나 Planner/Reviewer 관직 변환은 없습니다.
+`002_court.sql`은 `messages.office_name TEXT NULL`과 `court_configs(conversation_id PK/FK, version, config JSONB)`를 추가합니다. JSON에는 임명 10개·실행 순서·선택형 자동 요약 설정을 저장하며 키·계정 토큰은 포함하지 않습니다. `003_annals.sql`은 `conversations.title`과 `annals`를 추가합니다. 기존 초기화의 advisory 트랜잭션 잠금 아래 v1/v2/v3 스크립트를 멱등 적용하고 지원 버전 3을 확인합니다. 실패 시 초기화 전체를 롤백합니다. 기존 행·테이블·볼륨 삭제나 Planner/Reviewer 관직 변환은 없습니다.
 
 관직 설정 읽기는 대화 행 `FOR SHARE`, 저장은 `FOR UPDATE`로 직렬화해 첫 저장 경쟁까지 버전으로 감지합니다. 메시지 버전은 설정 저장으로 증가시키지 않습니다. 생성 도중 DB 트랜잭션·행 잠금을 잡아두지 않습니다. 메모리 구현은 같은 계약을 `RLock`과 불변 스냅샷으로 제공합니다.
 
 검증은 오프라인 전체 테스트와 관직 Mock/UI 테스트, 별도 일회용 PostgreSQL 테스트로 나눕니다. 일회용 테스트는 환경 파일을 읽지 않고 v1 데이터 보존, 멱등 초기화, API/저장소 재생성 후 복원 및 동시 설정 저장을 확인합니다. 운영 DB 마이그레이션·컨테이너 재시작은 이미지 재빌드와 별개로 사용자가 적용해야 합니다.
+
+### 실록 및 대화 관리
+
+`domain/annals.py`의 순수 함수가 이번 턴의 사관 응답을 구조화하고 신하별 의견을 원문 그대로 귀속합니다. 사관 지침은 JSON 요약·미해결 쟁점·후속 과제를 요구하며 왕의 결정을 생성하지 않습니다. 잘못된 JSON/잘린 응답은 원문 요약으로 보관하고 보정 호출하지 않습니다. `MockProvider`는 사관에게만 결정적인 JSON 연습 요약을 반환합니다.
+
+저장소 `append_messages`가 메시지·버전·최초 로컬 제목·실록을 한 트랜잭션에 반영하므로 저장 실패 시 전부 롤백합니다. 사관 실패도 기존 전체 턴 실패 정책을 따릅니다. `annals`는 `(conversation_id, annal_id)` 복합 키, 대화별 턴 버전 유일성, 생성 시각, 구조화 JSONB를 저장합니다. 왕의 결정 편집은 해당 대화+실록 ID로 범위를 제한한 별도 PATCH입니다. 실록 없는 과거 회의의 소급 요약은 하지 않습니다.
+
+이름 변경은 메시지 버전과 독립적으로 제목만 갱신합니다. 첫 질문의 공백 정리·80자 자르기는 AI 없이 처리하고 수동 제목을 덮어쓰지 않습니다. 삭제는 부모 대화 행을 `FOR UPDATE`로 잠근 뒤 실록 → 설정 → 메시지 → 대화를 동일 ID 조건으로 삭제합니다. 어느 단계든 실패하면 전체 롤백하며 다른 대화방을 건드리지 않습니다. 삭제와 경쟁한 회의 저장은 존재 확인에서 실패하여 대화가 부활하지 않습니다. 메모리 저장소는 같은 작업을 `RLock` 안에서 수행합니다.
+
+궁궐 UI의 `RoomActions`는 인라인 이름 폼과 명시적 삭제 확인을, `AnnalsPanel`은 대화별 조회와 사용자 결정 기록을 제공합니다. 서버 성공 후 로컬 목록·현재 방 제목/선택을 즉시 갱신하고 삭제된 현재 방의 URL도 제거합니다. Provider·OAuth·POST SSE 실행 엔진은 재사용하며 조회/관리로 AI를 호출하지 않습니다. 운영 적용 및 검증 결과는 [annals.md](annals.md)를 참고하세요.
 
 ## 무료 Provider 정책
 
@@ -163,7 +173,7 @@ DB 전용 `.env.db`는 Compose 변수 치환에 사용하며 Git과 Docker 빌�
 
 `STUDIO_STORAGE`에 따라 기존 메모리 또는 PostgreSQL 어댑터를 선택합니다. `psycopg[binary]`를 사용하며 연결은 작업 단위로 생성하고 닫습니다. `--conversation-id`는 저장된 대화를 복원한 뒤 기존 서비스에 전달하므로 에이전트별 Provider를 바꿔도 과거 문맥을 사용할 수 있습니다. `--show-history`와 `--init-db`는 AI Provider를 생성하지 않습니다.
 
-`repositories/sql/001_init.sql`은 `schema_migrations`, `conversations`, `messages`를 생성합니다. 기본 네임스페이스는 `studio`이며 순서·턴 버전·질문/답변 역할·Provider·모델·종료 사유·토큰 수·UTC 생성 시각을 저장합니다. SQL은 값 바인딩과 Identifier 인용을 사용합니다. 초기화는 짧은 advisory 트랜잭션 잠금으로 직렬화하고 CREATE IF NOT EXISTS와 버전 행 삽입만 수행합니다. 기존 테이블·행·볼륨을 삭제하지 않습니다.
+`repositories/sql/001_init.sql`은 `schema_migrations`, `conversations`, `messages`를 생성합니다. 기본 네임스페이스는 `studio`이며 순서·턴 버전·질문/답변 역할·Provider·모델·종료 사유·토큰 수·UTC 생성 시각을 저장합니다. SQL은 값 바인딩과 Identifier 인용을 사용합니다. 초기화는 짧은 advisory 트랜잭션 잠금으로 직렬화하고 후속 v2/v3의 CREATE/ADD COLUMN IF NOT EXISTS와 버전 행 삽입을 함께 수행합니다. 마이그레이션은 기존 테이블·행·볼륨을 삭제하지 않습니다.
 
 조회는 대화 행의 FOR SHARE 잠금 아래 버전과 정렬된 메시지를 읽어 일관된 스냅샷을 만듭니다. 저장은 FOR UPDATE 잠금 아래 예상 버전을 확인하고 이번 턴의 메시지를 모두 삽입한 뒤 버전을 증가시켜 한 번에 커밋합니다. 생성 중에는 DB 잠금을 보유하지 않습니다. 충돌은 ConversationConflictError, 연결 오류는 StorageConnectionError, SQL·트랜잭션 오류는 StorageTransactionError로 변환하며 원본 접속 문자열·SQL 오류를 출력하지 않습니다. 예외 시 롤백하고 자동 재시도는 하지 않습니다. 연결 유실로 커밋 상태가 불명확하면 기록을 다시 확인해야 합니다. 전체 기록 조회의 페이지 처리와 보존 기간은 후속 과제입니다.
 
@@ -287,3 +297,6 @@ Compose에는 Gemini/Solar의 모델·예산 네 환경 변수만 backend 런타
 Timely GPT/Claude/Gemini/Solar 단위·API 테스트는 실제 어댑터와 HTTPX MockTransport를 사용해 프로토콜·모델 선택·사용량·문맥·양방향 협업·오류 및 재시도 금지를 검증합니다. `test_timely_postgres.py`는 opt-in 새 UUID 스키마에서 모의 AI 응답의 실제 DB 저장·앱 재생성 복원·후속 문맥·각 Reviewer 실패 시 미저장을 검사하고 자신이 생성한 스키마만 정리합니다. Compose 테스트는 네 Timely 카탈로그 경로/Provider enum/UI 번들 계약만 조회하며 실제 학교 키가 있을 수 있는 모델 조회·생성 경로를 호출하지 않습니다. `tests.run_offline`은 실제 프로젝트 환경 파일 접근·실제 HTTP를 차단하고 모든 DB/Compose opt-in 테스트를 건너뜁니다. 실제 학교 계정 사용 가능 여부는 사용자 수동 확인 범위입니다.
 
 일반 테스트는 표준 라이브러리 `unittest`와 TestClient를 사용하며 Provider와 저장소를 주입해 외부 AI I/O 없이 실행합니다. 무료 정책과 오류, 순차 실행 시 문맥 전달, 대화별 격리, 불변 조회 결과, 버전 충돌과 실패 시 원자 저장을 검증합니다. Gemini·Groq는 `httpx.MockTransport`와 소켓 차단으로 요청 형식과 오류를 검증하고, 설정 테스트는 임시 `.env`로 실제 비밀값과 격리합니다. 협업 테스트는 두 실제 어댑터에 모의 HTTP 전송을 주입해 실행 순서·전체 문맥·후속 턴·출처 표시·대화 격리·실패 시 저장 취소·전환 및 재시도 금지를 확인합니다. 출력 한도 테스트는 부분/빈 응답, 종료 사유와 사용량 보존, CLI 표시와 호출 횟수까지 확인합니다. 실제 Gemini·Groq 호출은 사용자가 직접 수행합니다. PostgreSQL 통합 테스트는 opt-in으로 실행하며 독점 생성한 UUID 테스트 스키마만 정리합니다. 기존 데이터를 보존하면서 모든 필드 복원·동시 쓰기·실제 트랜잭션 롤백·별도 CLI 프로세스 재실행·다른 Provider 문맥 전달을 확인합니다. FastAPI 테스트는 HTTP 계층의 Provider 우선순위·계속 대화·페이지 목록·검증·예외·로컬 접근을 검증하며, API/PostgreSQL 테스트는 별도 새 스키마에서 앱 재생성 뒤 기록을 확인합니다.
+
+
+조정의 단일 POST SSE와 실행 이벤트, 원자 저장 및 도트 애니메이션 상태 분리는 [실행 상태 문서](court-execution.md)를 참고하세요.

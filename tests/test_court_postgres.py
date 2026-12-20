@@ -6,6 +6,7 @@ test credentials below and its random loopback port in STUDIO_COURT_TEST_PORT.
 
 import os
 import unittest
+from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
 from importlib.resources import files
 from unittest.mock import patch
@@ -19,6 +20,8 @@ from multi_ai_studio.config import Settings
 from multi_ai_studio.database.config import PostgresSettings
 from multi_ai_studio.domain.court import default_court
 from multi_ai_studio.domain.exceptions import ConversationConflictError
+from multi_ai_studio.domain.models import Message, Role
+from multi_ai_studio.domain.exceptions import StorageTransactionError, ConversationNotFoundError
 from multi_ai_studio.repositories.postgres import PostgresConversationRepository
 
 
@@ -57,7 +60,7 @@ class CourtPostgresTests(unittest.TestCase):
         self.assertEqual(self.repo.get("legacy"), restored)
         with self.repo._transaction() as connection:
             versions = connection.execute(sql.SQL("SELECT version FROM {}.schema_migrations ORDER BY version").format(schema)).fetchall()
-        self.assertEqual([row["version"] for row in versions], [1, 2])
+        self.assertEqual([row["version"] for row in versions], [1, 2, 3])
 
     def test_configuration_and_provenance_survive_repository_and_api_restart(self):
         self.repo.initialize_schema()
@@ -101,6 +104,112 @@ class CourtPostgresTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(lambda _: save(), range(2)))
         self.assertCountEqual(results, [1, "conflict"])
+
+    def seed_annals(self):
+        self.repo.initialize_schema()
+        id = self.repo.create().conversation_id
+        self.repo.save_court(id, replace(default_court(), auto_summary=True))
+        messages = (
+            Message(Role.USER, "첫 정무 질문"),
+            Message(Role.ASSISTANT, "신하 의견", agent_id="gongjo", office_name="공조판서"),
+            Message(Role.ASSISTANT, '{"summary":"정리","unresolved_issues":["쟁점"],"follow_up_tasks":["확인"]}',
+                    agent_id="sagwan", office_name="사관", provider_id="mock", model_name="mock-v1"),
+        )
+        self.repo.append_messages(id, messages, expected_version=0)
+        return id, messages
+
+    def test_annals_title_decision_and_scoped_delete_survive_restart(self):
+        id, _ = self.seed_annals()
+        other, _ = self.seed_annals()
+        before = self.repo.get(other), self.repo.get_court(other), self.repo.list_annals(other)
+        self.assertEqual(self.repo.get(id).title, "첫 정무 질문")
+        self.repo.rename(id, "수정된 방 이름")
+        record = self.repo.list_annals(id)[0]
+        self.repo.decide_annal(id, record.annal_id, "국왕 승인")
+        self.assertEqual(self.repo.list_annals(id)[0].king_decision, "국왕 승인")
+        # Recreate repository + application, using only the disposable database.
+        new_repo = PostgresConversationRepository(self.settings)
+        new_repo.initialize_schema()
+        self.assertEqual(new_repo.get(id).title, "수정된 방 이름")
+        self.assertTrue(new_repo.get_court(id).auto_summary)
+        self.assertEqual(new_repo.list_annals(id)[0].king_decision, "국왕 승인")
+        with TestClient(create_app(Settings(storage_id="postgres"), new_repo),
+                        base_url="http://127.0.0.1", client=("127.0.0.1", 50000)) as client:
+            self.assertEqual(client.get(f"/conversations/{id}/annals").json()[0]["summary"], "정리")
+            self.assertEqual(client.delete(f"/conversations/{id}").status_code, 204)
+        restarted = PostgresConversationRepository(self.settings)
+        with self.assertRaises(ConversationNotFoundError):
+            restarted.get(id)
+        self.assertEqual((restarted.get(other), restarted.get_court(other), restarted.list_annals(other)), before)
+        with restarted._transaction() as connection:
+            for table in ("messages", "court_configs", "annals", "conversations"):
+                count = connection.execute(sql.SQL("SELECT count(*) AS n FROM {}.{} WHERE conversation_id = %s").format(
+                    restarted._schema, sql.Identifier(table)), (id,)).fetchone()["n"]
+                self.assertEqual(count, 0, table)
+
+    def test_v2_upgrade_preserves_old_config_and_messages(self):
+        schema = self.repo._schema
+        with self.repo._transaction() as connection:
+            for name in ("001_init.sql", "002_court.sql"):
+                script = files("multi_ai_studio.repositories").joinpath("sql/" + name).read_text(encoding="utf-8")
+                connection.execute(sql.SQL(script).format(schema=schema), prepare=False)
+            connection.execute(sql.SQL("INSERT INTO {}.conversations VALUES ('v2-room', 0, CURRENT_TIMESTAMP)").format(schema))
+        self.repo.save_court("v2-room", default_court())
+        self.repo.initialize_schema()
+        self.assertFalse(self.repo.get_court("v2-room").auto_summary)
+        self.assertEqual(self.repo.get_court("v2-room").version, 1)
+        self.assertEqual(self.repo.get("v2-room").messages, ())
+        self.repo.initialize_schema()
+        self.assertEqual(self.repo.get("v2-room").title, "")
+
+    def test_delete_failure_rolls_back_all_child_deletions(self):
+        id, _ = self.seed_annals()
+        before = self.repo.get(id), self.repo.get_court(id), self.repo.list_annals(id)
+        with self.repo._transaction() as connection:
+            connection.execute(sql.SQL("CREATE FUNCTION {}.reject_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test rollback'; END; $$").format(self.repo._schema))
+            connection.execute(sql.SQL("CREATE TRIGGER reject_delete BEFORE DELETE ON {}.messages FOR EACH ROW EXECUTE FUNCTION {}.reject_delete()").format(self.repo._schema, self.repo._schema))
+        with self.assertRaises(StorageTransactionError):
+            self.repo.delete(id)
+        self.assertEqual((self.repo.get(id), self.repo.get_court(id), self.repo.list_annals(id)), before)
+
+    def test_annal_insert_failure_rolls_back_messages_title_and_version(self):
+        id, messages = self.seed_annals()
+        before = self.repo.get(id), self.repo.list_annals(id)
+        fresh = self.repo.create().conversation_id
+        fresh_before = self.repo.get(fresh)
+        with self.repo._transaction() as connection:
+            connection.execute(sql.SQL("CREATE FUNCTION {}.reject_annal() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test rollback'; END; $$").format(self.repo._schema))
+            connection.execute(sql.SQL("CREATE TRIGGER reject_annal BEFORE INSERT ON {}.annals FOR EACH ROW EXECUTE FUNCTION {}.reject_annal()").format(self.repo._schema, self.repo._schema))
+        with self.assertRaises(StorageTransactionError):
+            self.repo.append_messages(fresh, messages, expected_version=0)
+        self.assertEqual(self.repo.get(fresh), fresh_before)
+        self.assertEqual(self.repo.list_annals(fresh), ())
+        self.assertEqual((self.repo.get(id), self.repo.list_annals(id)), before)
+
+    def test_mock_historian_meeting_end_to_end_postgres(self):
+        self.repo.initialize_schema()
+        with TestClient(create_app(Settings(storage_id="postgres"), self.repo),
+                        base_url="http://127.0.0.1", client=("127.0.0.1", 50000)) as client:
+            id = client.post("/conversations").json()["conversation_id"]
+            path = f"/conversations/{id}"
+            result = client.post(path + "/court/meetings", json={"prompt": "첫 회의", "config_version": 0})
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertEqual(client.get(path + "/annals").json(), [])
+            config = client.get(path + "/court").json()
+            config["auto_summary"] = True
+            saved = client.put(path + "/court", json=config).json()
+            result = client.post(path + "/court/meetings/stream", json={
+                "prompt": "사관 회의", "config_version": saved["version"], "request_id": str(uuid4())})
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertIn('"meeting_completed"', result.text)
+        restarted = PostgresConversationRepository(self.settings)
+        records = restarted.list_annals(id)
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0].turn_version, 2)
+        self.assertTrue(records[0].summary.startswith("[Mock 사관]"))
+        self.assertEqual([m.office_id for m in records[0].minister_opinions], ["yeonguijeong", "jwauijeong"])
+        self.assertEqual(restarted.get(id).title, "첫 회의")
+        self.assertEqual(len(restarted.get(id).messages), 7)
 
 
 if __name__ == "__main__":

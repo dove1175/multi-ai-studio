@@ -1,10 +1,12 @@
+import { runCourtStream, type MeetingEvent } from '../courtProgress';
+import { effectiveOrder } from '../hooks/useCourtRoom';
 import { PixelCharacter } from './PixelCharacter';
 import { useEffect, useRef, useState } from 'react';
 import { describeError, isAborted, request } from '../api';
 import { PROVIDERS, type ChatGPTCapabilities, type Provider, type TurnResponse } from '../types';
 
 interface Appointment { office_id: string; provider_id: Provider; model_name: string; system_prompt: string }
-interface Court { version: number; appointments: Appointment[]; execution_order: string[] }
+interface Court { version: number; appointments: Appointment[]; execution_order: string[]; auto_summary?: boolean }
 interface Office { office_id: string; name: string; role: string }
 interface Plan { ai_count: number; generation_calls: number; minimum_catalog_calls: number;
   minimum_http_calls: number; catalog_calls_may_paginate: boolean; config_version: number }
@@ -12,8 +14,9 @@ const fixed: Partial<Record<Provider, string>> = {
   mock: 'mock-v1', gemini: 'gemini-3.1-flash-lite', groq: 'openai/gpt-oss-120b',
 };
 
-export function CourtPanel({ conversationId, disabled, chatgpt, onBusy, onComplete }: {
+export function CourtPanel({ conversationId, disabled, chatgpt, onBusy, onComplete, onProgress }: {
   conversationId: string; disabled: boolean; chatgpt: ChatGPTCapabilities;
+  onProgress?: (event: MeetingEvent) => void;
   onBusy: (busy: boolean) => void; onComplete: (result: TurnResponse, prompt: string) => Promise<void>;
 }) {
   const [court, setCourt] = useState<Court | null>(null);
@@ -24,6 +27,8 @@ export function CourtPanel({ conversationId, disabled, chatgpt, onBusy, onComple
   const [error, setError] = useState<string | null>(null);
   const [catalogs, setCatalogs] = useState<Partial<Record<Provider, string[]>>>({});
   const lock = useRef(false);
+  const activeStream = useRef<AbortController | null>(null);
+  useEffect(() => () => activeStream.current?.abort(), []);
   const path = `/conversations/${encodeURIComponent(conversationId)}/court`;
 
   useEffect(() => {
@@ -61,19 +66,20 @@ export function CourtPanel({ conversationId, disabled, chatgpt, onBusy, onComple
   const name = (id: string) => offices.find((office) => office.office_id === id)?.name || id;
   const valid = court && court.execution_order.length > 0 && court.appointments.every((item) =>
     item.model_name.trim() && item.system_prompt.trim());
-  const selected = court?.appointments.filter((item) => court.execution_order.includes(item.office_id)) || [];
+  const selected = court?.appointments.filter((item) => effectiveOrder(court).includes(item.office_id)) || [];
   const chatgptValid = selected.every((item) => item.provider_id !== 'chatgpt'
     || (chatgpt.ready && chatgpt.models.some((model) => model.slug === item.model_name)));
   const planReady = !!plan && plan.config_version === court?.version && !dirty;
 
   return <section className="agent-settings court-settings" aria-label="조선 관직 협업">
     <h2>조선 관직 협업</h2>
-    <p>왕: 사용자 · 최종 의사결정. 사관도 선택할 때만 실행하며 자동 요약은 하지 않습니다.</p>
+    <p>왕: 사용자 · 최종 의사결정. 사관 참여 또는 자동 요약 선택 시 마지막에 한 번 실행합니다. 자동 요약은 기본 OFF입니다.</p>
     {error && <p role="alert" className="inline-error">{error} 설정 충돌 시 관직 화면을 다시 열어 복원하세요. 자동 재시도는 하지 않습니다.</p>}
     {!court && !error && <p role="status">관직 설정 불러오는 중…</p>}
     {court && <>
       <fieldset disabled={disabled}>
         <legend>관직 임명 및 역할 프롬프트</legend>
+        <label><input type="checkbox" checked={court.auto_summary??false} onChange={(event)=>edit({...court,auto_summary:event.target.checked})}/>회의 종료 시 자동 요약</label>
         {court.appointments.map((item) => <details key={item.office_id}>
           <summary><span className="court-portrait"><PixelCharacter id={item.office_id} scale={1} decorative /></span>{name(item.office_id)} · {offices.find((office) => office.office_id === item.office_id)?.role} · {item.provider_id} / {item.model_name || '미선택'}</summary>
           <label>{name(item.office_id)} Provider
@@ -118,7 +124,7 @@ export function CourtPanel({ conversationId, disabled, chatgpt, onBusy, onComple
               edit({ ...court, execution_order: order });
             }}>{direction < 0 ? '↑' : '↓'}</button>)}
         </li>)}</ol>
-        <p>선택 AI {court.execution_order.length}개 · 예상 생성 호출 {court.execution_order.length}회 (Mock은 외부 호출 없음)</p>
+        <p>선택 AI {effectiveOrder(court).length}개 · 예상 생성 호출 {effectiveOrder(court).length}회 (Mock은 외부 호출 없음)</p>
         <button type="button" disabled={disabled || !valid} onClick={() => void operation(async () => {
           const saved = await request<Court>(path, { method: 'PUT', body: JSON.stringify(court) });
           setCourt(saved); setDirty(false);
@@ -134,12 +140,17 @@ export function CourtPanel({ conversationId, disabled, chatgpt, onBusy, onComple
         if (!valid || !planReady || !prompt.trim() || !chatgptValid) return;
         void operation(async () => {
           const question = prompt.trim();
-          const result = await request<TurnResponse>(path + '/meetings', { method: 'POST',
-            credentials: selected.some((item) => item.provider_id === 'chatgpt') ? 'same-origin' : 'omit',
-            body: JSON.stringify({ prompt: question, config_version: court.version,
-              ...(selected.some((item) => item.provider_id === 'chatgpt') && chatgpt.accountId
-                ? { chatgpt_account_id: chatgpt.accountId } : {}) }),
+          const requestId = crypto.randomUUID();
+          const controller = new AbortController(); activeStream.current = controller;
+          onProgress?.({ type:'client_connect', request_id:requestId });
+          const result = await runCourtStream(path, { prompt:question, config_version:court.version, request_id:requestId,
+            ...(selected.some((item) => item.provider_id === 'chatgpt') && chatgpt.accountId
+              ? { chatgpt_account_id:chatgpt.accountId } : {}),
+          }, (event) => onProgress?.(event), {
+            credentials:selected.some((item) => item.provider_id === 'chatgpt') ? 'same-origin' : 'omit',
+            signal:controller.signal,
           });
+          activeStream.current = null;
           setPrompt(''); await onComplete(result, question);
         });
       }}>

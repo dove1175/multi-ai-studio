@@ -65,12 +65,13 @@ class CourtTests(unittest.TestCase):
         response = self.run_meeting(saved["version"])
         self.assertEqual(response.status_code, 200, response.text)
         messages = response.json()["messages"]
-        self.assertEqual([item["agent_id"] for item in messages], config["execution_order"])
+        effective_order = [office for office in config["execution_order"] if office != "sagwan"] + ["sagwan"]
+        self.assertEqual([item["agent_id"] for item in messages], effective_order)
         for message in messages:
             self.assertEqual(message["office_name"], OFFICES[message["agent_id"]][0])
             self.assertEqual((message["provider_id"], message["model_name"]), ("mock", "mock-v1"))
         follow_up = self.run_meeting(saved["version"], "이어서 논의").json()
-        self.assertIn("previous_agents=" + ",".join(config["execution_order"]), follow_up["messages"][0]["content"])
+        self.assertIn("previous_agents=" + ",".join(effective_order), follow_up["messages"][0]["content"])
         self.assertEqual(len(self.repository.get(self.id).messages), 22)
 
     def test_custom_prompt_history_and_preceding_replies_reach_next_agent(self):

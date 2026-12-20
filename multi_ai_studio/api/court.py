@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Request
 from pydantic import Field, model_validator
 
+from multi_ai_studio.api.court_progress import stream_execution
 from multi_ai_studio.api.errors import ProviderConfigurationError
 from multi_ai_studio.api.schemas import MessageResponse, PublicModel, ProviderName, TurnResponse
 from multi_ai_studio.bootstrap import build_service
@@ -28,10 +29,11 @@ class CourtPayload(PublicModel):
     appointments: list[AppointmentPayload] = Field(min_length=10, max_length=10)
     execution_order: list[OfficeId] = Field(min_length=1, max_length=10)
     version: int = Field(ge=0, strict=True)
+    auto_summary: bool = Field(default=False, strict=True)
 
     def domain(self) -> CourtConfig:
         return CourtConfig(tuple(Appointment(**item.model_dump()) for item in self.appointments),
-                           tuple(self.execution_order), self.version)
+                           tuple(self.execution_order), self.version, self.auto_summary)
 
     @model_validator(mode="after")
     def validate_court(self):
@@ -49,6 +51,10 @@ class MeetingRequest(PublicModel):
         if not self.prompt.strip():
             raise ValueError("prompt must not be blank.")
         return self
+
+
+class StreamMeetingRequest(MeetingRequest):
+    request_id: UUID
 
 
 class PlanResponse(PublicModel):
@@ -86,8 +92,7 @@ def plan(conversation_id: UUID, request: Request):
     return execution_plan(request.app.state.repository.get_court(str(conversation_id)))
 
 
-@router.post("/conversations/{conversation_id}/court/meetings", response_model=TurnResponse)
-def meeting(conversation_id: UUID, payload: MeetingRequest, request: Request):
+def prepare_meeting(conversation_id: UUID, payload: MeetingRequest, request: Request):
     config = request.app.state.repository.get_court(str(conversation_id))
     if config.version != payload.config_version:
         raise ConversationConflictError("Court configuration changed; reload before running.")
@@ -114,10 +119,39 @@ def meeting(conversation_id: UUID, payload: MeetingRequest, request: Request):
     service = build_service(settings, repository=request.app.state.repository,
                             chatgpt_sessions=request.app.state.chatgpt_sessions,
                             provider_ids=providers)
-    result = service.run_turn(str(conversation_id), payload.prompt,
-                              tuple(item.agent() for item in selected))
+    return service, tuple(item.agent() for item in selected)
+
+
+def serialize_turn(result):
     return TurnResponse(
         conversation_id=result.conversation_id, version=result.version,
         messages=[MessageResponse.model_validate(item) for item in result.messages],
         warnings=["토큰 한도로 일부 응답이 잘렸습니다."] if any(item.is_truncated for item in result.messages) else [],
     )
+
+
+@router.post("/conversations/{conversation_id}/court/meetings", response_model=TurnResponse)
+def meeting(conversation_id: UUID, payload: MeetingRequest, request: Request):
+    room = str(conversation_id)
+    gate = request.app.state.meeting_gate
+    gate.begin(room)
+    try:
+        service, agents = prepare_meeting(conversation_id, payload, request)
+        return serialize_turn(service.run_turn(room, payload.prompt, agents))
+    finally:
+        gate.finish(room)
+
+
+@router.post("/conversations/{conversation_id}/court/meetings/stream",
+             responses={200: {"content": {"text/event-stream": {}}}})
+def meeting_stream(conversation_id: UUID, payload: StreamMeetingRequest, request: Request):
+    room = str(conversation_id)
+    gate = request.app.state.meeting_gate
+    gate.begin(room, payload.request_id)
+    try:
+        service, agents = prepare_meeting(conversation_id, payload, request)
+        return stream_execution(request, room, payload.request_id, service, agents,
+                                payload.prompt, gate, serialize_turn)
+    except Exception:
+        gate.finish(room)
+        raise
