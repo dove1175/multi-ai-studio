@@ -3,6 +3,7 @@
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
+from time import perf_counter
 from multi_ai_studio.domain.usage import UsageCall, account_scope, error_kind
 
 from multi_ai_studio.domain.exceptions import ConversationConflictError, ProviderResponseError
@@ -27,6 +28,7 @@ class ConversationService:
         registry: ProviderRegistry,
         *,
         max_history_messages: int = 50,
+        metrics=None,
     ) -> None:
         if type(max_history_messages) is not int or max_history_messages <= 0:
             raise ValueError("max_history_messages must be a positive integer.")
@@ -34,6 +36,7 @@ class ConversationService:
         self._registry = registry
         self._max_history_messages = max_history_messages
         self.usage_account_id = None
+        self._metrics = metrics
 
     def start_conversation(self) -> Conversation:
         return self._repository.create()
@@ -89,11 +92,18 @@ class ConversationService:
                              agent.model_name or provider.metadata.model_name or "unknown", scope)
             self._repository.record_usage(call)
             try:
-                response = provider.generate(request)
-                if not isinstance(response, GenerationResult):
-                    raise ValueError("Provider must return a GenerationResult.")
-                if response.provider_id != agent.provider_id:
-                    raise ValueError("Response provider ID does not match the request.")
+                generation_started, generation_success = perf_counter(), False
+                try:
+                    response = provider.generate(request)
+                    if not isinstance(response, GenerationResult):
+                        raise ValueError("Provider must return a GenerationResult.")
+                    if response.provider_id != agent.provider_id:
+                        raise ValueError("Response provider ID does not match the request.")
+                    generation_success = True
+                finally:
+                    if self._metrics is not None:
+                        self._metrics.provider_finished(agent.provider_id, generation_success,
+                                                        perf_counter() - generation_started)
                 self._repository.record_usage(replace(call, outcome="completed",
                     model_name=response.model_name or call.model_name,
                     prompt_tokens=response.prompt_tokens, completion_tokens=response.completion_tokens,

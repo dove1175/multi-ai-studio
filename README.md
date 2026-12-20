@@ -25,13 +25,17 @@
 
 1. Python 3.12 의존성 설치·오프라인 회귀 테스트와 일회용 PostgreSQL 16 통합 테스트 / Node.js 24·`npm ci`·프런트엔드 테스트를 병렬 실행합니다.
 2. **모든 테스트 성공 후** `npm run build`로 TypeScript 검사·Vite 빌드를 실행합니다.
-3. 기존 Compose 설정을 검증하고 백엔드·프런트엔드 Docker 이미지를 순서대로 빌드 검증합니다. 이미지 push·서버 배포는 하지 않습니다.
+3. Compose·모니터링 설정과 알림 규칙을 검증하고 백엔드·프런트엔드 Docker 이미지를 순서대로 빌드합니다. 격리된 Mock 스택에서 장애·복구 알림 전달도 검사하며 이미지 push·서버 배포는 하지 않습니다.
 
 AI는 Mock 또는 가짜 HTTP 응답만 사용하며 실제 HTTP 전송을 차단합니다. DB는 작업 종료 시 폐기되는 서비스 컨테이너이며 운영 Compose·DB·볼륨을 사용하지 않습니다. 마이그레이션은 신규 초기화, v1/v2/v3 업그레이드, 데이터·설정 보존, 사용량 이관 및 재실행 멱등성을 검사합니다. DB 실행기 `python -m tests.run_ci_postgres`는 명시적인 `STUDIO_CI_POSTGRES_PORT`와 공개 테스트 계정만 사용하고, `.env`/`.env.db`가 있는 작업 폴더에서는 실행을 거부합니다.
 
 GitHub에 변경 파일을 반영한 뒤 **Actions → CI**에서 확인하세요. Secrets·운영 API 키·클라우드 계정·레지스트리 로그인은 필요하지 않습니다. `contents: read`, checkout 인증정보 미보관, 외부 Action 커밋 SHA 고정, pip/npm·Docker 레이어 캐시, 중복 실행 취소·제한 시간을 적용합니다. 별도 유료 서비스는 생성하지 않지만 비공개 저장소는 GitHub Actions 무료 실행 시간·캐시 한도와 계정 예산을 확인하세요. 필요하면 `main` 보호 규칙에서 네 CI 작업을 필수 상태 검사로 지정하세요. 저장소 설정은 자동 변경하지 않습니다.
 
 구현 기준: [GitHub PostgreSQL 서비스](https://docs.github.com/en/actions/tutorials/use-containerized-services/create-postgresql-service-containers), [setup-python 캐시](https://github.com/actions/setup-python#caching-packages-dependencies), [setup-node 캐시](https://github.com/actions/setup-node#caching-global-packages-data), [Docker 빌드 캐시](https://docs.docker.com/build/ci/github-actions/cache/).
+
+## 선택형 모니터링
+
+Prometheus·Grafana·Alertmanager와 API/Provider·Nginx·PostgreSQL·Linux 호스트/cgroup 수집기를 `compose.monitoring.yaml`로 추가할 수 있습니다. 기존 UI·DB/인증 볼륨은 유지하고, 지표에는 키·토큰·대화 내용·사용자 ID를 기록하지 않습니다. 자동 대시보드, 로컬 알림 수신함, 실행·보안 경계·Mock 장애/복구 테스트는 [모니터링 안내](monitoring/README.md)를 참고하세요. 기본 Compose 실행만으로는 모니터링 스택이 시작되지 않습니다.
 
 ## 조선 관직 기반 협업
 

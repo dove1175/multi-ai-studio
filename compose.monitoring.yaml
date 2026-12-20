@@ -1,0 +1,161 @@
+# Opt-in overlay: docker compose --env-file .env.db -f compose.yaml -f compose.monitoring.yaml up -d --build
+# No application volume names or published application ports are changed.
+x-monitor: &monitor
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [monitoring]
+  logging:
+    driver: json-file
+    options: {max-size: 5m, max-file: "2"}
+
+services:
+  backend:
+    networks: [web, data, monitoring]
+    expose: ["9100"]
+  frontend:
+    networks: [web, monitoring]
+    expose: ["8081"]
+
+  prometheus:
+    <<: *monitor
+    networks: [monitoring, monitor-ui]
+    image: prom/prometheus:v3.17.0
+    mem_limit: 512m
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=1GB
+    ports: ["127.0.0.1:${PROMETHEUS_PORT:-19090}:9090"]
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+
+  alertmanager:
+    <<: *monitor
+    networks: [monitoring, monitor-ui]
+    image: prom/alertmanager:v0.35.1
+    mem_limit: 128m
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--storage.path=/alertmanager", "--cluster.listen-address="]
+    ports: ["127.0.0.1:${ALERTMANAGER_PORT:-19093}:9093"]
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+
+  alert-receiver:
+    <<: *monitor
+    networks: [monitoring, monitor-ui]
+    image: python:3.12-slim-bookworm
+    mem_limit: 64m
+    user: "65534:65534"
+    command: ["python", "-B", "/app/webhook.py"]
+    ports: ["127.0.0.1:${ALERT_RECEIVER_PORT:-19094}:8080"]
+    volumes: ["./monitoring/webhook.py:/app/webhook.py:ro"]
+
+  grafana:
+    <<: *monitor
+    networks: [monitoring, monitor-ui]
+    image: grafana/grafana:13.4.0
+    mem_limit: 384m
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=32m"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env.db or shell}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"
+      GF_ALERTING_ENABLED: "false"
+      GF_UNIFIED_ALERTING_ENABLED: "false"
+    ports: ["127.0.0.1:${GRAFANA_PORT:-13000}:3000"]
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+
+  postgres-monitor-init:
+    <<: *monitor
+    image: postgres:16
+    restart: "no"
+    mem_limit: 64m
+    networks: [data]
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:-multi_ai_studio}
+      PGUSER: ${POSTGRES_USER:-studio}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      MONITOR_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:?Set POSTGRES_EXPORTER_PASSWORD in .env.db or shell}
+    entrypoint: ["/bin/sh", "-ec"]
+    command: ['exec psql --no-psqlrc -v ON_ERROR_STOP=1 -f /monitoring/create-role.sql']
+    volumes: ["./monitoring/create-role.sql:/monitoring/create-role.sql:ro"]
+
+  postgres-exporter:
+    <<: *monitor
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+    mem_limit: 128m
+    networks: [data, monitoring]
+    depends_on:
+      postgres-monitor-init: {condition: service_completed_successfully}
+    environment:
+      DATA_SOURCE_USER: studio_monitor
+      DATA_SOURCE_PASS: ${POSTGRES_EXPORTER_PASSWORD:?Set POSTGRES_EXPORTER_PASSWORD}
+    command:
+      - --datasource.uri=postgres:5432/${POSTGRES_DB:-multi_ai_studio}?sslmode=disable
+      - --no-collector.stat_statements
+      - --no-collector.stat_statements.include_query
+
+  nginx-exporter:
+    <<: *monitor
+    image: nginx/nginx-prometheus-exporter:1.5.1
+    mem_limit: 64m
+    command: ["--nginx.scrape-uri=http://frontend:8081/stub_status"]
+
+  blackbox-exporter:
+    <<: *monitor
+    image: prom/blackbox-exporter:v0.30.0
+    mem_limit: 64m
+    command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    volumes: ["./monitoring/blackbox.yml:/etc/blackbox/blackbox.yml:ro"]
+
+  # Linux host / Docker Desktop Linux VM, not the Windows physical host.
+  # Broad host read access is intrinsic to these collectors. No Docker socket,
+  # privileged mode, host networking, credentials, or container env labels.
+  node-exporter:
+    <<: *monitor
+    image: prom/node-exporter:v1.13.1
+    mem_limit: 64m
+    command: ["--path.procfs=/host/proc", "--path.sysfs=/host/sys", "--collector.disable-defaults", "--collector.cpu", "--collector.meminfo", "--collector.loadavg"]
+    volumes: ["/proc:/host/proc:ro", "/sys:/host/sys:ro"]
+
+  cadvisor:
+    <<: *monitor
+    image: ghcr.io/google/cadvisor:0.61.1
+    mem_limit: 256m
+    cgroup: host
+    command:
+      - --docker_only=false
+      - --store_container_labels=false
+      - --housekeeping_interval=15s
+    volumes:
+      - /proc:/rootfs/proc:ro
+      - /sys:/sys:ro
+
+networks:
+  monitor-ui:
+    driver: bridge
+  monitoring:
+    driver: bridge
+    internal: true
+
+volumes:
+  prometheus_data:
+  alertmanager_data:
+  grafana_data:

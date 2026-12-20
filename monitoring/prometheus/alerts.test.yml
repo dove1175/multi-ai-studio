@@ -1,0 +1,139 @@
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - name: unreachable target fires after grace and resolves
+    interval: 1m
+    input_series:
+      - series: 'up{job="fastapi",instance="backend:9100"}'
+        values: '1 1 0 0 0 1 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: StudioTargetDown
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: StudioTargetDown
+        exp_alerts:
+          - exp_labels: {job: fastapi, instance: "backend:9100", severity: critical}
+            exp_annotations: {summary: "A monitoring target is unreachable"}
+      - eval_time: 6m
+        alertname: StudioTargetDown
+        exp_alerts: []
+  - name: service probes and exporter source failures
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="probes",instance="api",service="api"}'
+        values: '0 0 0 1 1'
+      - series: 'pg_up{job="postgres",instance="postgres-exporter:9187"}'
+        values: '0 0 0 1 1'
+      - series: 'nginx_up{job="nginx",instance="nginx-exporter:9113"}'
+        values: '0 0 0 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: StudioServiceUnavailable
+        exp_alerts:
+          - exp_labels: {job: probes, instance: api, service: api, severity: critical}
+            exp_annotations: {summary: "Nginx or API/DB health probe failed"}
+      - eval_time: 2m
+        alertname: StudioPostgresUnavailable
+        exp_alerts:
+          - exp_labels: {job: postgres, instance: "postgres-exporter:9187", severity: critical}
+            exp_annotations: {summary: "PostgreSQL connection failed"}
+      - eval_time: 2m
+        alertname: StudioNginxUnavailable
+        exp_alerts:
+          - exp_labels: {job: nginx, instance: "nginx-exporter:9113", severity: critical}
+            exp_annotations: {summary: "Nginx stub_status is unavailable"}
+      - eval_time: 4m
+        alertname: StudioServiceUnavailable
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: StudioPostgresUnavailable
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: StudioNginxUnavailable
+        exp_alerts: []
+  - name: 5xx and provider failure thresholds recover
+    interval: 1m
+    input_series:
+      - series: 'studio_http_requests_total{status="200"}'
+        values: '0+60x20'
+      - series: 'studio_http_requests_total{status="502"}'
+        values: '0+12x6 72+0x14'
+      - series: 'studio_ai_provider_calls_total{provider="mock",outcome="success"}'
+        values: '0+30x20'
+      - series: 'studio_ai_provider_calls_total{provider="mock",outcome="failure"}'
+        values: '0+30x6 180+0x14'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: StudioAPIHighErrorRate
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: "API 5xx ratio above 5% with sufficient traffic"}
+      - eval_time: 3m
+        alertname: StudioProviderFailures
+        exp_alerts:
+          - exp_labels: {provider: mock, severity: warning}
+            exp_annotations: {summary: "AI generation failures above 20%"}
+      - eval_time: 15m
+        alertname: StudioAPIHighErrorRate
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: StudioProviderFailures
+        exp_alerts: []
+  - name: latency threshold and recovery
+    interval: 1m
+    input_series:
+      - series: 'studio_http_request_duration_seconds_bucket{route="/health",le="1"}'
+        values: '0+0x6 60+60x14'
+      - series: 'studio_http_request_duration_seconds_bucket{route="/health",le="2"}'
+        values: '0+0x6 60+60x14'
+      - series: 'studio_http_request_duration_seconds_bucket{route="/health",le="5"}'
+        values: '0+60x21'
+      - series: 'studio_http_request_duration_seconds_bucket{route="/health",le="+Inf"}'
+        values: '0+60x21'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: StudioAPISlow
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: "Non-generation API p95 latency exceeds 2 seconds"}
+      - eval_time: 15m
+        alertname: StudioAPISlow
+        exp_alerts: []
+  - name: long SSE is not a short-API latency incident
+    interval: 1m
+    input_series:
+      - series: 'studio_http_request_duration_seconds_bucket{route="/conversations/{conversation_id}/court/meetings/stream",le="1"}'
+        values: '0+0x10'
+      - series: 'studio_http_request_duration_seconds_bucket{route="/conversations/{conversation_id}/court/meetings/stream",le="420"}'
+        values: '0+60x10'
+      - series: 'studio_http_request_duration_seconds_bucket{route="/conversations/{conversation_id}/court/meetings/stream",le="+Inf"}'
+        values: '0+60x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: StudioAPISlow
+        exp_alerts: []
+  - name: source alerts also cover exporter scrape timeouts
+    interval: 1m
+    input_series:
+      - series: 'up{job="postgres",instance="postgres-exporter:9187"}'
+        values: '0 0 0 1 1'
+      - series: 'up{job="nginx",instance="nginx-exporter:9113"}'
+        values: '0 0 0 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: StudioPostgresUnavailable
+        exp_alerts:
+          - exp_labels: {job: postgres, instance: "postgres-exporter:9187", severity: critical}
+            exp_annotations: {summary: "PostgreSQL connection failed"}
+      - eval_time: 2m
+        alertname: StudioNginxUnavailable
+        exp_alerts:
+          - exp_labels: {job: nginx, instance: "nginx-exporter:9113", severity: critical}
+            exp_annotations: {summary: "Nginx stub_status is unavailable"}
+      - eval_time: 4m
+        alertname: StudioPostgresUnavailable
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: StudioNginxUnavailable
+        exp_alerts: []

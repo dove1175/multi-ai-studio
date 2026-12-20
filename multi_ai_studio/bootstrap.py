@@ -63,6 +63,7 @@ def build_service(
     settings: Settings | None = None, *, repository: ConversationRepository | None = None,
     chatgpt_sessions: ChatGPTSessions | None = None,
     provider_ids: tuple[str, ...] | None = None,
+    metrics=None,
 ) -> ConversationService:
     settings = settings if settings is not None else Settings.from_env()
     registry = ProviderRegistry()
@@ -123,6 +124,7 @@ def build_service(
         repository=repository if repository is not None else build_repository(settings),
         registry=registry,
         max_history_messages=settings.max_history_messages,
+        metrics=metrics,
     )
     service.usage_account_id = settings.chatgpt_account_id
     return service

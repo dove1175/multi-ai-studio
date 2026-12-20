@@ -164,7 +164,7 @@ def prepare_meeting(conversation_id: UUID, payload: MeetingRequest, request: Req
         settings = replace(settings, chatgpt_account_id=account, require_provider_keys=False)
     service = build_service(settings, repository=request.app.state.repository,
                             chatgpt_sessions=request.app.state.chatgpt_sessions,
-                             provider_ids=providers)
+                            provider_ids=providers, metrics=request.app.state.metrics)
     service.usage_account_id = settings.chatgpt_account_id
     for item in selected:
         if request.app.state.repository.get_usage_block(account_scope(item.provider_id, settings.chatgpt_account_id)):

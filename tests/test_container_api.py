@@ -77,7 +77,9 @@ class ContainerProxyTests(unittest.TestCase):
         with (
             patch("multi_ai_studio.api.container.Settings.from_env", return_value=Settings()),
             patch("multi_ai_studio.api.container.uvicorn.run") as run,
+            patch("multi_ai_studio.api.container.start_http_server") as metrics_server,
         ):
+            metrics_server.return_value = (unittest.mock.Mock(), unittest.mock.Mock())
             self.assertEqual(container_main(), 0)
         self.assertEqual(run.call_args.kwargs["host"], "0.0.0.0")
         self.assertEqual(run.call_args.kwargs["port"], 8000)

@@ -16,6 +16,7 @@ from multi_ai_studio.chatgpt.service import ChatGPTSessions
 from multi_ai_studio.bootstrap import build_repository
 from multi_ai_studio.config import Settings
 from multi_ai_studio.domain.ports import ConversationRepository
+from multi_ai_studio.monitoring import RequestMetricsMiddleware, StudioMetrics
 
 
 def create_app(
@@ -48,6 +49,11 @@ def create_app(
     application.include_router(router)
     application.include_router(chatgpt_router)
     application.include_router(court_router)
+    application.state.metrics = StudioMetrics()
+    # Include source route tables too: newer FastAPI versions include routers lazily.
+    application.add_middleware(RequestMetricsMiddleware, metrics=application.state.metrics,
+                               routes=[*application.routes, *router.routes,
+                                       *chatgpt_router.routes, *court_router.routes])
     return application
 
 

@@ -1,0 +1,10 @@
+modules:
+  http_local:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      preferred_ip_protocol: ip4
+      follow_redirects: false
+      headers:
+        Host: localhost

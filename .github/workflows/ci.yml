@@ -109,7 +109,7 @@ jobs:
     name: Docker build verification
     needs: [backend, frontend-tests, frontend-build]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -118,6 +118,8 @@ jobs:
         run: docker compose --env-file /dev/null config --quiet
         env:
           POSTGRES_PASSWORD: court_test_only
+      - name: Validate monitoring configuration, dashboards and production alert rules
+        run: python tests/run_monitoring.py --config-only
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - name: Verify backend image build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -125,7 +127,8 @@ jobs:
           context: .
           file: Dockerfile.backend
           push: false
-          outputs: type=cacheonly
+          load: true
+          tags: multi-ai-studio-backend:ci-verify
           cache-from: type=gha,scope=ci-backend
           cache-to: type=gha,scope=ci-backend,mode=min,ignore-error=true
       - name: Verify frontend image build
@@ -134,6 +137,9 @@ jobs:
           context: ./frontend
           file: frontend/Dockerfile
           push: false
-          outputs: type=cacheonly
+          load: true
+          tags: multi-ai-studio-frontend:ci-verify
           cache-from: type=gha,scope=ci-frontend
           cache-to: type=gha,scope=ci-frontend,mode=min,ignore-error=true
+      - name: Isolated monitoring Mock fault and recovery checks (no deployment)
+        run: python tests/run_monitoring.py

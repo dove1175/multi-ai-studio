@@ -154,7 +154,8 @@ def run_turn(conversation_id: UUID, payload: TurnRequest, request: Request):
         )
         selected = replace(selected, chatgpt_account_id=account_id, require_provider_keys=True)
     service = build_service(selected, repository=request.app.state.repository,
-                            chatgpt_sessions=request.app.state.chatgpt_sessions)
+                            chatgpt_sessions=request.app.state.chatgpt_sessions,
+                            metrics=request.app.state.metrics)
     agents = build_agents(selected)
     if payload.mode == "single":
         agents = agents[:1]
