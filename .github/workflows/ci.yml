@@ -1,0 +1,139 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  STUDIO_PROVIDER: mock
+  STUDIO_PLANNER_PROVIDER: mock
+  STUDIO_REVIEWER_PROVIDER: mock
+  STUDIO_STORAGE: memory
+  PYTHONUTF8: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  # No registry publishing or build-record artifact storage in verification CI.
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
+
+jobs:
+  backend:
+    name: Backend and PostgreSQL tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: court_test
+          POSTGRES_USER: court_test
+          # Public, disposable test credentials, never repository secrets.
+          POSTGRES_PASSWORD: court_test_only
+          POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U court_test -d court_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            pyproject.toml
+      - name: Install Python dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip install --no-deps -e .
+          python -m pip check
+      - name: Offline backend regression tests (Mock only)
+        run: python -m tests.run_offline
+      - name: PostgreSQL integration and migration tests (Mock only)
+        run: python -m tests.run_ci_postgres
+        env:
+          STUDIO_CI_POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
+
+  frontend-tests:
+    name: Frontend tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+
+  frontend-build:
+    name: TypeScript and frontend build
+    needs: [backend, frontend-tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+
+  docker-build:
+    name: Docker build verification
+    needs: [backend, frontend-tests, frontend-build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validate existing Compose configuration without local env files
+        run: docker compose --env-file /dev/null config --quiet
+        env:
+          POSTGRES_PASSWORD: court_test_only
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Verify backend image build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: Dockerfile.backend
+          push: false
+          outputs: type=cacheonly
+          cache-from: type=gha,scope=ci-backend
+          cache-to: type=gha,scope=ci-backend,mode=min,ignore-error=true
+      - name: Verify frontend image build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: ./frontend
+          file: frontend/Dockerfile
+          push: false
+          outputs: type=cacheonly
+          cache-from: type=gha,scope=ci-frontend
+          cache-to: type=gha,scope=ci-frontend,mode=min,ignore-error=true

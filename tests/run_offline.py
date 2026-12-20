@@ -36,6 +36,8 @@ if __name__ == "__main__":
     sys.addaudithook(guard_secrets)
     with (patch("dotenv.dotenv_values", side_effect=isolated_values),
           patch("httpx.HTTPTransport.handle_request",
+                side_effect=AssertionError("Real HTTP is forbidden in offline tests")),
+          patch("httpx.AsyncHTTPTransport.handle_async_request",
                 side_effect=AssertionError("Real HTTP is forbidden in offline tests"))):
         suite = unittest.defaultTestLoader.discover(str(ROOT / "tests"), top_level_dir=str(ROOT))
         result = unittest.TextTestRunner(verbosity=1).run(suite)

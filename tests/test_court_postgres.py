@@ -62,6 +62,64 @@ class CourtPostgresTests(unittest.TestCase):
             versions = connection.execute(sql.SQL("SELECT version FROM {}.schema_migrations ORDER BY version").format(schema)).fetchall()
         self.assertEqual([row["version"] for row in versions], [1, 2, 3, 4])
 
+    def test_v3_usage_upgrade_preserves_settings_and_backfills_only_real_usage(self):
+        from psycopg.types.json import Jsonb
+
+        explicit_config = {
+            "appointments": [{"office_id": "ijo", "provider_id": "mock",
+                              "model_name": "mock-v1", "system_prompt": "preserve exactly"}],
+            "execution_order": ["ijo"], "auto_summary": False,
+        }
+        with self.repo._transaction() as connection:
+            for name in ("001_init.sql", "002_court.sql", "003_annals.sql"):
+                script = files("multi_ai_studio.repositories").joinpath("sql/" + name).read_text(encoding="utf-8")
+                connection.execute(sql.SQL(script).format(schema=self.repo._schema), prepare=False)
+            connection.execute(sql.SQL(
+                "INSERT INTO {}.conversations (conversation_id, version, created_at) "
+                "VALUES ('implicit', 0, now()), ('explicit', 3, now())"
+            ).format(self.repo._schema))
+            connection.execute(sql.SQL(
+                "INSERT INTO {}.court_configs (conversation_id, version, config) VALUES ('explicit', 7, %s)"
+            ).format(self.repo._schema), (Jsonb(explicit_config),))
+            connection.execute(sql.SQL(
+                "INSERT INTO {}.messages (conversation_id, message_id, ordinal, turn_version, role, content, "
+                "agent_id, provider_id, model_name, prompt_tokens, completion_tokens, created_at) VALUES "
+                "('explicit', 'old-ai', 1, 1, 'assistant', 'historical', 'ijo', 'gemini', 'old-model', 12, 8, now()), "
+                "('implicit', 'old-mock', 1, 1, 'assistant', 'mock', 'ijo', 'mock', 'mock-v1', 999, 999, now())"
+            ).format(self.repo._schema))
+
+        def snapshot():
+            with self.repo._transaction() as connection:
+                return {
+                    table: connection.execute(sql.SQL("SELECT * FROM {}.{} ORDER BY {}").format(
+                        self.repo._schema, sql.Identifier(table), sql.Identifier(order)
+                    )).fetchall()
+                    for table, order in (("court_configs", "conversation_id"), ("messages", "message_id"),
+                                         ("usage_calls", "call_id"), ("usage_blocks", "account_scope"),
+                                         ("schema_migrations", "version"))
+                }
+
+        self.repo.initialize_schema()
+        first = snapshot()
+        explicit = next(row for row in first["court_configs"] if row["conversation_id"] == "explicit")
+        self.assertEqual((explicit["version"], explicit["config"]), (7, explicit_config))
+        implicit = next(row for row in first["court_configs"] if row["conversation_id"] == "implicit")
+        self.assertEqual(implicit["config"]["execution_order"], ["yeonguijeong", "jwauijeong"])
+        self.assertEqual(len(implicit["config"]["appointments"]), 10)
+        self.assertEqual(len(first["messages"]), 2)
+        self.assertEqual(len(first["usage_calls"]), 1)
+        self.assertEqual(first["usage_calls"][0]["record"]["prompt_tokens"], 12)
+        self.assertIsNone(first["usage_calls"][0]["record"]["reasoning_tokens"])
+        self.assertEqual([row["version"] for row in first["schema_migrations"]], [1, 2, 3, 4])
+        self.repo.initialize_schema()
+        self.assertEqual(snapshot(), first)
+        new_room = self.repo.create().conversation_id
+        self.repo.set_usage_block("school:timely", {"reason": "quota_exhausted", "reset_at": None})
+        before_restart = snapshot()
+        self.repo.initialize_schema()
+        self.assertEqual(snapshot(), before_restart)
+        self.assertEqual(self.repo.get_court(new_room).execution_order, ())
+
     def test_configuration_and_provenance_survive_repository_and_api_restart(self):
         self.repo.initialize_schema()
         with TestClient(create_app(Settings(storage_id="postgres"), self.repo),
