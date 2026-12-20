@@ -7,13 +7,15 @@ import { RoomActions } from './components/RoomActions';
 import { COURT_CHARACTERS } from './art/courtSprites';
 import { PalaceScene } from './components/PalaceScene';
 import { CourtDrawer } from './components/CourtDrawer';
+import { UsagePanel } from './components/UsagePanel';
 import { ChatGPTConnectionPanel } from './components/ChatGPTConnectionPanel';
 import { MessageCard, formatTime } from './components/MessageCard';
 import type { ChatGPTCapabilities, Conversation, ConversationSummary, Health } from './types';
 import './royal.css';
+import { useReducedMotion } from './courtAnimation';
 
 const ClassicStudio=lazy(()=>import('./ClassicStudio'));
-type Panel='rooms'|'history'|'annals'|'settings'|null;
+type Panel='rooms'|'history'|'annals'|'usage'|'settings'|null;
 function Icon({kind}:{kind:'rooms'|'history'|'settings'|'plus'|'close'|'arrow'}) {
   const paths={rooms:'M3 3h6v6H3zM13 3h6v6h-6zM3 13h6v6H3zM13 13h6v6h-6z',
     history:'M5 3h12v16H5zM8 7h6M8 11h6M8 15h4',settings:'M8 3h6v3l3 2 3 1v6l-3 1-3 2v3H8v-3l-3-2-3-1V9l3-1 3-2zM8 12h6',
@@ -37,6 +39,8 @@ function Drawer({title,side='left',onClose,children,wide=false}:{title:string;si
 function remember(id:string) { const url=new URL(location.href);url.searchParams.set('conversation',id);history.replaceState(null,'',url); }
 
 export default function App() {
+  const systemReduced=useReducedMotion();
+  const [manualReduced,setManualReduced]=useState(false);
   const [panel,setPanel]=useState<Panel>(null),[office,setOffice]=useState<string|null>(null);
   const [rooms,setRooms]=useState<ConversationSummary[]>([]),[nextOffset,setNextOffset]=useState(0),[hasMore,setHasMore]=useState(false);
   const [conversation,setConversation]=useState<Conversation|null>(null);
@@ -164,12 +168,12 @@ export default function App() {
     <div className="royal-body">
       <nav className="royal-rail" aria-label="조정 메뉴">
         <button type="button" className="new-room" aria-label="새 대화방 만들기" disabled={busy} onClick={()=>void createRoom()}><Icon kind="plus"/><span>새 대화</span></button>
-        {([['rooms','대화방'],['history','회의록'],['annals','실록'],['settings','설정']] as const).map(([id,name])=><button type="button" key={id}
-          aria-label={name} aria-pressed={panel===id} onClick={()=>openPanel(id)}><Icon kind={id==='annals'?'history':id}/><span>{name}</span></button>)}
+        {([['rooms','대화방'],['history','회의록'],['annals','실록'],['usage','사용량 관리'],['settings','설정']] as const).map(([id,name])=><button type="button" key={id}
+          aria-label={name} aria-pressed={panel===id} onClick={()=>openPanel(id)}><Icon kind={id==='annals'||id==='usage'?'history':id}/><span>{name}</span></button>)}
         <span className="rail-bottom">LOCAL<br/>COURT</span>
       </nav>
       <main className="royal-stage" aria-label="궁궐 작업 공간">
-        <PalaceScene progress={progress} appointments={court.appointments} order={order}
+        <PalaceScene manualReduced={manualReduced} progress={progress} appointments={room.runningAppointments||court.appointments} order={room.runningOrder||order} blocked={room.blocked}
           selectedOffice={office} onSelectOffice={(id)=>{setOffice(id);setPanel(null);}}/>
         <div className={'court-work-status '+progress.phase} role="status"><span className={room.working?'work-indicator running':'work-indicator'}/>{workLabel}</div>
         {panel==='rooms'&&<Drawer title="대화방" onClose={()=>setPanel(null)}>
@@ -192,6 +196,7 @@ export default function App() {
         {panel==='annals'&&<Drawer title="실록" wide onClose={()=>setPanel(null)}>
           <AnnalsPanel key={conversation?.conversation_id||'none'} roomId={conversation?.conversation_id} disabled={busy}/>
         </Drawer>}
+        {panel==='usage'&&<Drawer title="사용량 관리" wide onClose={()=>setPanel(null)}><UsagePanel/></Drawer>}
         {panel==='history'&&<Drawer title="회의록" wide onClose={()=>setPanel(null)}>
           <div className="history-toolbar"><p>{conversation?'대화 '+conversation.conversation_id.slice(0,8)+' · 버전 '+conversation.version:'대화방을 선택해 주세요.'}</p>
             <button type="button" className="quiet-button" disabled={!conversation||busy} onClick={()=>conversation&&void openRoom(conversation.conversation_id)}>기록 새로고침</button></div>
@@ -199,6 +204,7 @@ export default function App() {
           <div className="royal-history" aria-label="질문과 AI 답변">{conversation?.messages.map((message)=><MessageCard key={message.message_id} message={message}/>)}</div>
         </Drawer>}
         {panel==='settings'&&<Drawer title="설정" wide onClose={closeSettings}>
+          <div className="settings-note motion-preference"><h3>화면과 동작</h3><label><input type="checkbox" checked={systemReduced||manualReduced} disabled={systemReduced} onChange={(event)=>setManualReduced(event.target.checked)}/> 모션 줄이기{systemReduced&&" · 시스템 설정"}</label><p>이동과 도트 동작을 줄여도 실제 AI 진행 상태는 계속 표시합니다.</p></div>
           <div className="settings-tabs"><button type="button" aria-pressed={!advanced} onClick={()=>setAdvanced(false)}>계정 연결</button>
             <button type="button" aria-pressed={advanced} onClick={()=>{setAdvanced(true);setChatgpt({accountId:null,models:[],ready:false});}}>기존 2모델 협업 도구</button></div>
           {advanced?<div className="classic-console"><Suspense fallback={<p>협업 도구 불러오는 중…</p>}><ClassicStudio/></Suspense></div>:<>
@@ -210,7 +216,7 @@ export default function App() {
           </>}
         </Drawer>}
         {office&&selected&&<Drawer title={selected.name+' 설정'} side="right" onClose={()=>setOffice(null)}>
-          <CourtDrawer id={office} room={room} chatgpt={chatgpt} disabled={busy} onAccounts={()=>{setOffice(null);setPanel('settings');setAdvanced(false);}}/>
+          <CourtDrawer key={office} id={office} room={room} chatgpt={chatgpt} disabled={pending||room.loading} onAccounts={()=>{setOffice(null);setPanel('settings');setAdvanced(false);}}/>
         </Drawer>}
       </main>
     </div>

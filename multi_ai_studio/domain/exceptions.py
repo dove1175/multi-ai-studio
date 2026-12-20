@@ -40,7 +40,18 @@ class ProviderResponseError(StudioError):
 class ProviderOutputLimitError(ProviderResponseError):
     """The generation budget was exhausted without any visible answer."""
 
-    def __init__(self, provider_id: str, finish_reason: str, output_token_limit: int) -> None:
+    def __init__(self, provider_id: str, finish_reason: str, output_token_limit: int, *, usage=None) -> None:
+        usage = usage if isinstance(usage, dict) else {}
+        details = usage.get("completion_tokens_details") or {}
+        details = details if isinstance(details, dict) else {}
+        if "gemini" in provider_id:
+            counters = (usage.get("promptTokenCount"), usage.get("candidatesTokenCount"), usage.get("thoughtsTokenCount"))
+        elif provider_id == "timely_claude":
+            counters = (usage.get("input_tokens"), usage.get("output_tokens"), None)
+        else:
+            counters = (usage.get("prompt_tokens"), usage.get("completion_tokens"), details.get("reasoning_tokens"))
+        for name, value in zip(("prompt_tokens", "completion_tokens", "reasoning_tokens"), counters):
+            setattr(self, name, value if type(value) is int and value >= 0 else None)
         self.provider_id = provider_id
         self.finish_reason = finish_reason
         self.output_token_limit = output_token_limit
@@ -58,7 +69,15 @@ class ProviderOutputLimitError(ProviderResponseError):
 
 
 class ProviderRateLimitError(ProviderResponseError):
-    """The selected provider rejected a request because quota was exhausted."""
+    """A transient/unspecified rate limit; not evidence of exhausted usage."""
+
+
+class ProviderQuotaExhaustedError(ProviderRateLimitError):
+    """A structured provider response explicitly confirmed exhausted usage."""
+
+    def __init__(self, reset_at=None):
+        self.reset_at = reset_at
+        super().__init__("제공자가 사용량 한도 소진을 확인했습니다. 회복 확인 전까지 퇴청합니다.")
 
 
 class ProviderAuthenticationError(ProviderResponseError):

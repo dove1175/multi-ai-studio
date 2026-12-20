@@ -122,7 +122,7 @@ class TimelyGeminiProvider(DiagnosedTimelyProvider):
             text = "".join(texts).strip()
             if not text and reason == "MAX_TOKENS":
                 note(reason="empty_output_at_limit")
-                raise ProviderOutputLimitError("timely_gemini", reason, self._max_output_tokens)
+                raise ProviderOutputLimitError("timely_gemini", reason, self._max_output_tokens, usage=data.get("usageMetadata"))
             if not text:
                 note(reason="empty_text")
                 raise ValueError

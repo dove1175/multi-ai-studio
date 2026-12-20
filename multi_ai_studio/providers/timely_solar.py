@@ -124,7 +124,7 @@ class TimelySolarProvider(DiagnosedTimelyProvider):
                 raise ValueError
             if not text.strip() and reason == "length":
                 note(reason="empty_output_at_limit")
-                raise ProviderOutputLimitError("timely_solar", reason, self._max_tokens)
+                raise ProviderOutputLimitError("timely_solar", reason, self._max_tokens, usage=data.get("usage"))
             if not text.strip():
                 note(reason="empty_text")
                 raise ValueError

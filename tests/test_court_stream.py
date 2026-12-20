@@ -5,6 +5,7 @@ import socket
 import threading
 import time
 import unittest
+from dataclasses import replace
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -17,6 +18,7 @@ from multi_ai_studio.chatgpt.errors import ChatGPTError
 from multi_ai_studio.config import Settings
 from multi_ai_studio.domain.exceptions import ProviderAuthenticationError, ProviderRateLimitError, ProviderTimeoutError, StorageTransactionError
 from multi_ai_studio.domain.models import GenerationResult
+from multi_ai_studio.domain.court import default_court
 from multi_ai_studio.providers.mock import MockProvider
 from multi_ai_studio.repositories.memory import InMemoryConversationRepository
 
@@ -35,9 +37,10 @@ class CourtStreamTests(unittest.TestCase):
         self.app = create_app(Settings(), self.repository, chatgpt_sessions=object())
         self.client = self.enterContext(TestClient(self.app, base_url="http://127.0.0.1", client=("127.0.0.1",50000)))
         self.room = self.repository.create().conversation_id
+        self.repository.save_court(self.room, replace(default_court(), execution_order=("yeonguijeong", "jwauijeong")))
         self.path = "/conversations/" + self.room + "/court/meetings/stream"
 
-    def run_meeting(self, request_id=None, version=0):
+    def run_meeting(self, request_id=None, version=1):
         return self.client.post(self.path, json={"prompt":"Mock-only question", "config_version":version,
                                                   "request_id":str(request_id or uuid4())})
 
@@ -59,7 +62,7 @@ class CourtStreamTests(unittest.TestCase):
 
     def test_failure_is_scoped_and_only_confirmed_limits_depart(self):
         for error, limited, code in (
-            (ProviderRateLimitError("private-key"), True, "provider_rate_limit"),
+            (ProviderRateLimitError("private-key"), False, "provider_rate_limit"),
             (ChatGPTError("subscription_sharing_usage_limit_exceeded",429), True, "subscription_sharing_usage_limit_exceeded"),
             (ProviderTimeoutError("private-key"), False, "provider_timeout"),
             (ProviderAuthenticationError("private-key"), False, "provider_authentication_error"),
@@ -159,7 +162,7 @@ class CourtStreamTests(unittest.TestCase):
                 while not server.started and time.monotonic()<deadline: time.sleep(.01)
                 self.assertTrue(server.started)
                 connection.request("POST",self.path,body=json.dumps({
-                    "prompt":"test", "config_version":0,"request_id":str(uuid4())}),
+                    "prompt":"test", "config_version":1,"request_id":str(uuid4())}),
                     headers={"Content-Type":"application/json"})
                 response=connection.getresponse()
                 self.assertEqual(response.status,200)

@@ -46,9 +46,19 @@ export const CourtFigure = memo(function CourtFigure({actor,state='idle',clock=0
   return <svg className="pixel-character court-figure" viewBox="0 0 32 40" width="64" height="80"
     shapeRendering="crispEdges" aria-hidden="true" focusable="false">
     {facing==='front'?<><SpritePixels actor={actor} state={state} elapsedMs={clock}/>
-      <rect x="13" y="23" width="8" height="6" fill="#304950"/>
-      <rect x="14" y="24" width="6" height="4" fill={actor.id==='byeongjo'?'#c8a26e':'#e2cf9d'}/>
-      <rect x="16" y="25" width="1" height="2" fill="#587260"/></>:
+      <g data-detail="samo-face-and-rank-badge">
+        <path d="M5 7h4M25 7h3M13 5h7" stroke="#75847c" strokeWidth="1"/>
+        <path d="M13 11h2M19 11h2" stroke="#6b5146" strokeWidth="1"/>
+        <rect x="13" y="13" width="1" height="1" fill="#fff0d1"/>
+        <rect x="20" y="13" width="1" height="1" fill="#fff0d1"/>
+        <path d="M11 22v9M22 22v10" stroke={actor.highlight} strokeWidth="1"/>
+        <rect x="12" y="22" width="10" height="8" fill="#202e34"/>
+        <rect x="13" y="23" width="8" height="6" fill="#dbc38c"/>
+        <rect x="14" y="24" width="6" height="4" fill={actor.id==='byeongjo'?'#8a6247':'#355d62'}/>
+        <path d="M14 25h2v1h2v-1h2M16 24h2M16 27h3" stroke="#fff0cb" strokeWidth="1"/>
+        <rect x="10" y="30" width="14" height="1" fill="#252d30"/>
+        <path d="M12 30h1M16 30h1M20 30h1" stroke="#d8be79" strokeWidth="1"/>
+      </g></>:
       <g data-character={actor.id} data-animation={state} data-facing={facing}>
         {pixels.map(([x,y,width,height,fill],index)=><rect key={index} x={x} y={y} width={width} height={height} fill={fill}/>)}
       </g>}

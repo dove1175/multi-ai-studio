@@ -119,8 +119,10 @@ def build_service(
             registry.register(ChatGPTProvider(sessions, model=settings.chatgpt_model,
                                              account_id=settings.chatgpt_account_id))
         registry.get(provider_id)
-    return ConversationService(
+    service = ConversationService(
         repository=repository if repository is not None else build_repository(settings),
         registry=registry,
         max_history_messages=settings.max_history_messages,
     )
+    service.usage_account_id = settings.chatgpt_account_id
+    return service

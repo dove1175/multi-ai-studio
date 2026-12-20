@@ -26,6 +26,18 @@ class AIProvider(Protocol):
 
 
 class ConversationRepository(Protocol):
+    def record_usage(self, call) -> None:
+        ...
+
+    def list_usage(self) -> tuple:
+        ...
+
+    def get_usage_block(self, scope: str) -> dict | None:
+        ...
+
+    def set_usage_block(self, scope: str, block: dict | None) -> None:
+        ...
+
     def rename(self, conversation_id: str, title: str) -> Conversation:
         ...
 

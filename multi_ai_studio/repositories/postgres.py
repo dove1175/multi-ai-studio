@@ -19,6 +19,7 @@ from multi_ai_studio.domain.exceptions import (
     StorageTransactionError,
 )
 from multi_ai_studio.domain.models import Conversation, ConversationSummary, Message, Role
+from multi_ai_studio.domain.usage import UsageCall
 
 
 class PostgresConversationRepository:
@@ -62,13 +63,50 @@ class PostgresConversationRepository:
             connection.execute(sql.SQL(migration).format(schema=self._schema), prepare=False)
             migration = files("multi_ai_studio.repositories").joinpath("sql/003_annals.sql").read_text(encoding="utf-8")
             connection.execute(sql.SQL(migration).format(schema=self._schema), prepare=False)
+            migration = files("multi_ai_studio.repositories").joinpath("sql/004_usage.sql").read_text(encoding="utf-8")
+            connection.execute(sql.SQL(migration).format(schema=self._schema), prepare=False)
             version = connection.execute(
                 sql.SQL("SELECT max(version) AS version FROM {}.schema_migrations").format(
                     self._schema
                 )
             ).fetchone()["version"]
-            if version != 3:
+            if version != 4:
                 raise StorageTransactionError("지원하지 않는 DB 스키마 버전입니다.")
+
+    def record_usage(self, call):
+        if call.provider_id == "mock":
+            return
+        data = asdict(call)
+        del data["created_at"]
+        with self._transaction() as connection:
+            connection.execute(sql.SQL(
+                "INSERT INTO {}.usage_calls (call_id, created_at, record) VALUES (%s, %s, %s) "
+                "ON CONFLICT (call_id) DO UPDATE SET record = EXCLUDED.record"
+            ).format(self._schema), (call.call_id, call.created_at, Jsonb(data)))
+
+    def list_usage(self):
+        with self._transaction() as connection:
+            rows = connection.execute(sql.SQL(
+                "SELECT created_at, record FROM {}.usage_calls ORDER BY created_at"
+            ).format(self._schema)).fetchall()
+            return tuple(UsageCall(**row["record"], created_at=row["created_at"]) for row in rows)
+
+    def get_usage_block(self, scope):
+        with self._transaction() as connection:
+            row = connection.execute(sql.SQL(
+                "SELECT record FROM {}.usage_blocks WHERE account_scope = %s"
+            ).format(self._schema), (scope,)).fetchone()
+            return row["record"] if row else None
+
+    def set_usage_block(self, scope, block):
+        with self._transaction() as connection:
+            if block is None:
+                connection.execute(sql.SQL("DELETE FROM {}.usage_blocks WHERE account_scope = %s").format(self._schema), (scope,))
+            else:
+                connection.execute(sql.SQL(
+                    "INSERT INTO {}.usage_blocks (account_scope, record) VALUES (%s, %s) "
+                    "ON CONFLICT (account_scope) DO UPDATE SET record = EXCLUDED.record"
+                ).format(self._schema), (scope, Jsonb(block)))
 
     def get_court(self, conversation_id: str) -> CourtConfig:
         with self._transaction() as connection:

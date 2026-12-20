@@ -55,8 +55,8 @@ it('AI 생성 중은 시간으로 완료되지 않으며 서버 완료 후에만
   expect(visual.phase).toBe('return');
   visual=advanceVisual(visual,truth,600);
   expect(visual.actor).toBeNull();
-  expect(actorPose(0,'yeonguijeong',truth,visual,false)).toMatchObject({x:330,y:290,state:'idle'});
-  expect(actorPose(9,'sagwan',truth,visual,false)).toMatchObject({x:725,y:440,state:'idle'});
+  expect(actorPose(0,'yeonguijeong',truth,visual,false)).toMatchObject({x:180,y:265,state:'idle'});
+  expect(actorPose(9,'sagwan',truth,visual,false)).toMatchObject({x:870,y:350,state:'idle'});
 });
 
 it('빠른 Mock 완료는 생성 중 연출을 꾸미지 않고 실행 순서대로 보고한다', () => {
@@ -77,7 +77,7 @@ it('한도 이벤트만 해당 신하를 퇴청시키고 일반 오류·연결 �
   let truth=update(start(),'agent_failed','jwauijeong',true);
   expect(truth.agents.jwauijeong).toBe('departed');
   expect(truth.agents.yeonguijeong).toBe('waiting');
-  expect(actorPose(1,'jwauijeong',truth,EMPTY_VISUAL,false)).toMatchObject({state:'rest',x:884});
+  expect(actorPose(1,'jwauijeong',truth,EMPTY_VISUAL,false)).toMatchObject({state:'rest',x:144});
   truth=update(start(),'agent_failed','jwauijeong');
   expect(truth.agents.jwauijeong).toBe('error');
   truth=update(start(),'agent_generating');
@@ -98,12 +98,12 @@ it('시스템 모션 감소에서는 이동·프레임 반복 없이 실제 생�
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches:true,addEventListener:vi.fn(),removeEventListener:vi.fn() })));
   const raf=vi.fn(); vi.stubGlobal('requestAnimationFrame',raf);
   const progress=update(start(),'agent_generating');
-  const {container}=render(<PalaceScene progress={progress} />);
+  const {container}=render(<PalaceScene progress={progress} order={progress.order}/>);
   const actor=container.querySelector('[data-office="yeonguijeong"]')!;
-  expect(actor).toHaveAttribute('data-position','330,290');
+  expect(actor).toHaveAttribute('data-position','180,265');
   expect(actor.querySelector('[data-animation]')).toHaveAttribute('data-animation','work');
   expect(raf).not.toHaveBeenCalled();
-  expect(container.textContent).toContain('시스템 설정');
+  expect(container.querySelector('.motion-setting')).toBeNull();
 });
 
 it('POST 한 번으로 조각난 SSE와 최종 답변을 받고 재연결하지 않는다', async () => {

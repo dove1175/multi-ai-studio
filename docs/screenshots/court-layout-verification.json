@@ -1,0 +1,2188 @@
+[
+  {
+    "width": 1920,
+    "height": 1080,
+    "label": "all-outside",
+    "geometry": {
+      "actors": [
+        {
+          "id": "yeonguijeong",
+          "presence": "outside",
+          "x": 105.1875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 231.1875,
+          "bottom": 924,
+          "sprite": {
+            "x": 120.1875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 216.1875,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "jwauijeong",
+          "presence": "outside",
+          "x": 289.59375,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 415.59375,
+          "bottom": 924,
+          "sprite": {
+            "x": 304.59375,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 400.59375,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "uuijeong",
+          "presence": "outside",
+          "x": 474,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 600,
+          "bottom": 924,
+          "sprite": {
+            "x": 489,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 585,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "ijo",
+          "presence": "outside",
+          "x": 658.390625,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 784.390625,
+          "bottom": 924,
+          "sprite": {
+            "x": 673.390625,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 769.390625,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "hojo",
+          "presence": "outside",
+          "x": 842.796875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 968.796875,
+          "bottom": 924,
+          "sprite": {
+            "x": 857.796875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 953.796875,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "yejo",
+          "presence": "outside",
+          "x": 1027.1875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1153.1875,
+          "bottom": 924,
+          "sprite": {
+            "x": 1042.1875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1138.1875,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "byeongjo",
+          "presence": "outside",
+          "x": 1211.59375,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1337.59375,
+          "bottom": 924,
+          "sprite": {
+            "x": 1226.59375,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1322.59375,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "hyeongjo",
+          "presence": "outside",
+          "x": 1396,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1522,
+          "bottom": 924,
+          "sprite": {
+            "x": 1411,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1507,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "gongjo",
+          "presence": "outside",
+          "x": 1580.390625,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1706.390625,
+          "bottom": 924,
+          "sprite": {
+            "x": 1595.390625,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1691.390625,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "sagwan",
+          "presence": "outside",
+          "x": 1764.796875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1890.796875,
+          "bottom": 924,
+          "sprite": {
+            "x": 1779.796875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1875.796875,
+            "bottom": 862.5
+          }
+        }
+      ],
+      "king": {
+        "x": 950,
+        "y": 365.921875,
+        "width": 96,
+        "height": 120,
+        "right": 1046,
+        "bottom": 485.921875
+      },
+      "room": {
+        "x": 140.0078125,
+        "y": 72.0078125,
+        "width": 1715.984375,
+        "height": 857.984375,
+        "right": 1855.9921875,
+        "bottom": 929.9921875
+      },
+      "scroll": [
+        1920,
+        1080
+      ],
+      "command": {
+        "x": 0,
+        "y": 930,
+        "width": 1920,
+        "height": 150,
+        "right": 1920,
+        "bottom": 1080
+      }
+    }
+  },
+  {
+    "width": 1920,
+    "height": 1080,
+    "label": "all-inside",
+    "geometry": {
+      "actors": [
+        {
+          "id": "yeonguijeong",
+          "presence": "outside",
+          "x": 105.1875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 231.1875,
+          "bottom": 924,
+          "sprite": {
+            "x": 120.1875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 216.1875,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "jwauijeong",
+          "presence": "outside",
+          "x": 289.59375,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 415.59375,
+          "bottom": 924,
+          "sprite": {
+            "x": 304.59375,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 400.59375,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "uuijeong",
+          "presence": "outside",
+          "x": 474,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 600,
+          "bottom": 924,
+          "sprite": {
+            "x": 489,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 585,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "ijo",
+          "presence": "outside",
+          "x": 658.390625,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 784.390625,
+          "bottom": 924,
+          "sprite": {
+            "x": 673.390625,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 769.390625,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "hojo",
+          "presence": "outside",
+          "x": 842.796875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 968.796875,
+          "bottom": 924,
+          "sprite": {
+            "x": 857.796875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 953.796875,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "yejo",
+          "presence": "outside",
+          "x": 1027.1875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1153.1875,
+          "bottom": 924,
+          "sprite": {
+            "x": 1042.1875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1138.1875,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "byeongjo",
+          "presence": "outside",
+          "x": 1211.59375,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1337.59375,
+          "bottom": 924,
+          "sprite": {
+            "x": 1226.59375,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1322.59375,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "hyeongjo",
+          "presence": "outside",
+          "x": 1396,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1522,
+          "bottom": 924,
+          "sprite": {
+            "x": 1411,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1507,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "gongjo",
+          "presence": "outside",
+          "x": 1580.390625,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1706.390625,
+          "bottom": 924,
+          "sprite": {
+            "x": 1595.390625,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1691.390625,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "sagwan",
+          "presence": "outside",
+          "x": 1764.796875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1890.796875,
+          "bottom": 924,
+          "sprite": {
+            "x": 1779.796875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1875.796875,
+            "bottom": 862.5
+          }
+        }
+      ],
+      "king": {
+        "x": 950,
+        "y": 365.921875,
+        "width": 96,
+        "height": 120,
+        "right": 1046,
+        "bottom": 485.921875
+      },
+      "room": {
+        "x": 140.0078125,
+        "y": 72.0078125,
+        "width": 1715.984375,
+        "height": 857.984375,
+        "right": 1855.9921875,
+        "bottom": 929.9921875
+      },
+      "scroll": [
+        1920,
+        1080
+      ],
+      "command": {
+        "x": 0,
+        "y": 930,
+        "width": 1920,
+        "height": 150,
+        "right": 1920,
+        "bottom": 1080
+      }
+    }
+  },
+  {
+    "width": 1920,
+    "height": 1080,
+    "label": "selective",
+    "geometry": {
+      "actors": [
+        {
+          "id": "yeonguijeong",
+          "presence": "outside",
+          "x": 105.1875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 231.1875,
+          "bottom": 924,
+          "sprite": {
+            "x": 120.1875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 216.1875,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "jwauijeong",
+          "presence": "outside",
+          "x": 289.59375,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 415.59375,
+          "bottom": 924,
+          "sprite": {
+            "x": 304.59375,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 400.59375,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "uuijeong",
+          "presence": "outside",
+          "x": 474,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 600,
+          "bottom": 924,
+          "sprite": {
+            "x": 489,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 585,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "ijo",
+          "presence": "outside",
+          "x": 658.390625,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 784.390625,
+          "bottom": 924,
+          "sprite": {
+            "x": 673.390625,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 769.390625,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "hojo",
+          "presence": "outside",
+          "x": 842.796875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 968.796875,
+          "bottom": 924,
+          "sprite": {
+            "x": 857.796875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 953.796875,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "yejo",
+          "presence": "outside",
+          "x": 1027.1875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1153.1875,
+          "bottom": 924,
+          "sprite": {
+            "x": 1042.1875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1138.1875,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "byeongjo",
+          "presence": "outside",
+          "x": 1211.59375,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1337.59375,
+          "bottom": 924,
+          "sprite": {
+            "x": 1226.59375,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1322.59375,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "hyeongjo",
+          "presence": "outside",
+          "x": 1396,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1522,
+          "bottom": 924,
+          "sprite": {
+            "x": 1411,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1507,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "gongjo",
+          "presence": "outside",
+          "x": 1580.390625,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1706.390625,
+          "bottom": 924,
+          "sprite": {
+            "x": 1595.390625,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1691.390625,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "sagwan",
+          "presence": "outside",
+          "x": 1764.796875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1890.796875,
+          "bottom": 924,
+          "sprite": {
+            "x": 1779.796875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1875.796875,
+            "bottom": 862.5
+          }
+        }
+      ],
+      "king": {
+        "x": 950,
+        "y": 365.921875,
+        "width": 96,
+        "height": 120,
+        "right": 1046,
+        "bottom": 485.921875
+      },
+      "room": {
+        "x": 140.0078125,
+        "y": 72.0078125,
+        "width": 1715.984375,
+        "height": 857.984375,
+        "right": 1855.9921875,
+        "bottom": 929.9921875
+      },
+      "scroll": [
+        1920,
+        1080
+      ],
+      "command": {
+        "x": 0,
+        "y": 930,
+        "width": 1920,
+        "height": 150,
+        "right": 1920,
+        "bottom": 1080
+      }
+    }
+  },
+  {
+    "width": 1920,
+    "height": 1080,
+    "label": "quota-departure",
+    "geometry": {
+      "actors": [
+        {
+          "id": "yeonguijeong",
+          "presence": "outside",
+          "x": 105.1875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 231.1875,
+          "bottom": 924,
+          "sprite": {
+            "x": 120.1875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 216.1875,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "jwauijeong",
+          "presence": "outside",
+          "x": 289.59375,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 415.59375,
+          "bottom": 924,
+          "sprite": {
+            "x": 304.59375,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 400.59375,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "uuijeong",
+          "presence": "outside",
+          "x": 474,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 600,
+          "bottom": 924,
+          "sprite": {
+            "x": 489,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 585,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "ijo",
+          "presence": "outside",
+          "x": 658.390625,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 784.390625,
+          "bottom": 924,
+          "sprite": {
+            "x": 673.390625,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 769.390625,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "hojo",
+          "presence": "outside",
+          "x": 842.796875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 968.796875,
+          "bottom": 924,
+          "sprite": {
+            "x": 857.796875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 953.796875,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "yejo",
+          "presence": "outside",
+          "x": 1027.1875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1153.1875,
+          "bottom": 924,
+          "sprite": {
+            "x": 1042.1875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1138.1875,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "byeongjo",
+          "presence": "outside",
+          "x": 1211.59375,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1337.59375,
+          "bottom": 924,
+          "sprite": {
+            "x": 1226.59375,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1322.59375,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "hyeongjo",
+          "presence": "outside",
+          "x": 1396,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1522,
+          "bottom": 924,
+          "sprite": {
+            "x": 1411,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1507,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "gongjo",
+          "presence": "inside",
+          "x": 1372.921875,
+          "y": 559.015625,
+          "width": 126,
+          "height": 181.5,
+          "right": 1498.921875,
+          "bottom": 740.515625,
+          "sprite": {
+            "x": 1387.921875,
+            "y": 559.015625,
+            "width": 96,
+            "height": 120,
+            "right": 1483.921875,
+            "bottom": 679.015625
+          }
+        },
+        {
+          "id": "sagwan",
+          "presence": "outside",
+          "x": 1764.796875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1890.796875,
+          "bottom": 924,
+          "sprite": {
+            "x": 1779.796875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1875.796875,
+            "bottom": 862.5
+          }
+        }
+      ],
+      "king": {
+        "x": 950,
+        "y": 365.921875,
+        "width": 96,
+        "height": 120,
+        "right": 1046,
+        "bottom": 485.921875
+      },
+      "room": {
+        "x": 140.0078125,
+        "y": 72.0078125,
+        "width": 1715.984375,
+        "height": 857.984375,
+        "right": 1855.9921875,
+        "bottom": 929.9921875
+      },
+      "scroll": [
+        1920,
+        1080
+      ],
+      "command": {
+        "x": 0,
+        "y": 930,
+        "width": 1920,
+        "height": 150,
+        "right": 1920,
+        "bottom": 1080
+      }
+    }
+  },
+  {
+    "width": 1920,
+    "height": 1080,
+    "label": "manual-return",
+    "geometry": {
+      "actors": [
+        {
+          "id": "yeonguijeong",
+          "presence": "inside",
+          "x": 398.75,
+          "y": 364.171875,
+          "width": 126,
+          "height": 181.5,
+          "right": 524.75,
+          "bottom": 545.671875,
+          "sprite": {
+            "x": 413.75,
+            "y": 364.171875,
+            "width": 96,
+            "height": 120,
+            "right": 509.75,
+            "bottom": 484.171875
+          }
+        },
+        {
+          "id": "jwauijeong",
+          "presence": "outside",
+          "x": 289.59375,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 415.59375,
+          "bottom": 924,
+          "sprite": {
+            "x": 304.59375,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 400.59375,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "uuijeong",
+          "presence": "outside",
+          "x": 474,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 600,
+          "bottom": 924,
+          "sprite": {
+            "x": 489,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 585,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "ijo",
+          "presence": "outside",
+          "x": 658.390625,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 784.390625,
+          "bottom": 924,
+          "sprite": {
+            "x": 673.390625,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 769.390625,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "hojo",
+          "presence": "outside",
+          "x": 842.796875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 968.796875,
+          "bottom": 924,
+          "sprite": {
+            "x": 857.796875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 953.796875,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "yejo",
+          "presence": "outside",
+          "x": 1027.1875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1153.1875,
+          "bottom": 924,
+          "sprite": {
+            "x": 1042.1875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1138.1875,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "byeongjo",
+          "presence": "outside",
+          "x": 1211.59375,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1337.59375,
+          "bottom": 924,
+          "sprite": {
+            "x": 1226.59375,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1322.59375,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "hyeongjo",
+          "presence": "outside",
+          "x": 1396,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1522,
+          "bottom": 924,
+          "sprite": {
+            "x": 1411,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1507,
+            "bottom": 862.5
+          }
+        },
+        {
+          "id": "gongjo",
+          "presence": "inside",
+          "x": 1372.921875,
+          "y": 559.015625,
+          "width": 126,
+          "height": 181.5,
+          "right": 1498.921875,
+          "bottom": 740.515625,
+          "sprite": {
+            "x": 1387.921875,
+            "y": 559.015625,
+            "width": 96,
+            "height": 120,
+            "right": 1483.921875,
+            "bottom": 679.015625
+          }
+        },
+        {
+          "id": "sagwan",
+          "presence": "outside",
+          "x": 1764.796875,
+          "y": 742.5,
+          "width": 126,
+          "height": 181.5,
+          "right": 1890.796875,
+          "bottom": 924,
+          "sprite": {
+            "x": 1779.796875,
+            "y": 742.5,
+            "width": 96,
+            "height": 120,
+            "right": 1875.796875,
+            "bottom": 862.5
+          }
+        }
+      ],
+      "king": {
+        "x": 950,
+        "y": 365.921875,
+        "width": 96,
+        "height": 120,
+        "right": 1046,
+        "bottom": 485.921875
+      },
+      "room": {
+        "x": 140.0078125,
+        "y": 72.0078125,
+        "width": 1715.984375,
+        "height": 857.984375,
+        "right": 1855.9921875,
+        "bottom": 929.9921875
+      },
+      "scroll": [
+        1920,
+        1080
+      ],
+      "command": {
+        "x": 0,
+        "y": 930,
+        "width": 1920,
+        "height": 150,
+        "right": 1920,
+        "bottom": 1080
+      }
+    }
+  },
+  {
+    "width": 1920,
+    "height": 1080,
+    "label": "animated-departure-and-return",
+    "officials": 10,
+    "samples": 360,
+    "movingSamples": 214
+  },
+  {
+    "width": 1366,
+    "height": 768,
+    "label": "all-outside",
+    "geometry": {
+      "actors": [
+        {
+          "id": "yeonguijeong",
+          "presence": "outside",
+          "x": 86.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 194.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 116.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 164.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "jwauijeong",
+          "presence": "outside",
+          "x": 215.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 323.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 245.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 293.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "uuijeong",
+          "presence": "outside",
+          "x": 344.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 452.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 374.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 422.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "ijo",
+          "presence": "outside",
+          "x": 473.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 581.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 503.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 551.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "hojo",
+          "presence": "outside",
+          "x": 602.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 710.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 632.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 680.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "yejo",
+          "presence": "outside",
+          "x": 731.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 839.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 761.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 809.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "byeongjo",
+          "presence": "outside",
+          "x": 860.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 968.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 890.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 938.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "hyeongjo",
+          "presence": "outside",
+          "x": 989.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 1097.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 1019.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 1067.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "gongjo",
+          "presence": "outside",
+          "x": 1118.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 1226.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 1148.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 1196.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "sagwan",
+          "presence": "outside",
+          "x": 1247.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 1355.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 1277.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 1325.5,
+            "bottom": 574.5
+          }
+        }
+      ],
+      "king": {
+        "x": 689,
+        "y": 259.9375,
+        "width": 64,
+        "height": 80,
+        "right": 753,
+        "bottom": 339.9375
+      },
+      "room": {
+        "x": 149.0078125,
+        "y": 64.0078125,
+        "width": 1143.984375,
+        "height": 571.984375,
+        "right": 1292.9921875,
+        "bottom": 635.9921875
+      },
+      "scroll": [
+        1366,
+        768
+      ],
+      "command": {
+        "x": 0,
+        "y": 636,
+        "width": 1366,
+        "height": 132,
+        "right": 1366,
+        "bottom": 768
+      }
+    }
+  },
+  {
+    "width": 1366,
+    "height": 768,
+    "label": "all-inside",
+    "geometry": {
+      "actors": [
+        {
+          "id": "yeonguijeong",
+          "presence": "outside",
+          "x": 86.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 194.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 116.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 164.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "jwauijeong",
+          "presence": "outside",
+          "x": 215.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 323.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 245.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 293.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "uuijeong",
+          "presence": "outside",
+          "x": 344.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 452.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 374.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 422.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "ijo",
+          "presence": "outside",
+          "x": 473.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 581.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 503.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 551.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "hojo",
+          "presence": "outside",
+          "x": 602.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 710.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 632.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 680.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "yejo",
+          "presence": "outside",
+          "x": 731.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 839.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 761.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 809.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "byeongjo",
+          "presence": "outside",
+          "x": 860.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 968.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 890.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 938.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "hyeongjo",
+          "presence": "outside",
+          "x": 989.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 1097.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 1019.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 1067.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "gongjo",
+          "presence": "outside",
+          "x": 1118.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 1226.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 1148.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 1196.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "sagwan",
+          "presence": "outside",
+          "x": 1247.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 1355.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 1277.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 1325.5,
+            "bottom": 574.5
+          }
+        }
+      ],
+      "king": {
+        "x": 689,
+        "y": 259.9375,
+        "width": 64,
+        "height": 80,
+        "right": 753,
+        "bottom": 339.9375
+      },
+      "room": {
+        "x": 149.0078125,
+        "y": 64.0078125,
+        "width": 1143.984375,
+        "height": 571.984375,
+        "right": 1292.9921875,
+        "bottom": 635.9921875
+      },
+      "scroll": [
+        1366,
+        768
+      ],
+      "command": {
+        "x": 0,
+        "y": 636,
+        "width": 1366,
+        "height": 132,
+        "right": 1366,
+        "bottom": 768
+      }
+    }
+  },
+  {
+    "width": 1366,
+    "height": 768,
+    "label": "selective",
+    "geometry": {
+      "actors": [
+        {
+          "id": "yeonguijeong",
+          "presence": "outside",
+          "x": 86.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 194.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 116.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 164.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "jwauijeong",
+          "presence": "outside",
+          "x": 215.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 323.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 245.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 293.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "uuijeong",
+          "presence": "outside",
+          "x": 344.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 452.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 374.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 422.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "ijo",
+          "presence": "outside",
+          "x": 473.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 581.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 503.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 551.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "hojo",
+          "presence": "outside",
+          "x": 602.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 710.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 632.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 680.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "yejo",
+          "presence": "outside",
+          "x": 731.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 839.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 761.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 809.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "byeongjo",
+          "presence": "outside",
+          "x": 860.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 968.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 890.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 938.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "hyeongjo",
+          "presence": "outside",
+          "x": 989.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 1097.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 1019.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 1067.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "gongjo",
+          "presence": "outside",
+          "x": 1118.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 1226.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 1148.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 1196.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "sagwan",
+          "presence": "outside",
+          "x": 1247.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 1355.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 1277.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 1325.5,
+            "bottom": 574.5
+          }
+        }
+      ],
+      "king": {
+        "x": 689,
+        "y": 259.9375,
+        "width": 64,
+        "height": 80,
+        "right": 753,
+        "bottom": 339.9375
+      },
+      "room": {
+        "x": 149.0078125,
+        "y": 64.0078125,
+        "width": 1143.984375,
+        "height": 571.984375,
+        "right": 1292.9921875,
+        "bottom": 635.9921875
+      },
+      "scroll": [
+        1366,
+        768
+      ],
+      "command": {
+        "x": 0,
+        "y": 636,
+        "width": 1366,
+        "height": 132,
+        "right": 1366,
+        "bottom": 768
+      }
+    }
+  },
+  {
+    "width": 1366,
+    "height": 768,
+    "label": "quota-departure",
+    "geometry": {
+      "actors": [
+        {
+          "id": "yeonguijeong",
+          "presence": "outside",
+          "x": 86.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 194.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 116.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 164.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "jwauijeong",
+          "presence": "outside",
+          "x": 215.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 323.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 245.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 293.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "uuijeong",
+          "presence": "outside",
+          "x": 344.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 452.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 374.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 422.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "ijo",
+          "presence": "outside",
+          "x": 473.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 581.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 503.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 551.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "hojo",
+          "presence": "outside",
+          "x": 602.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 710.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 632.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 680.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "yejo",
+          "presence": "outside",
+          "x": 731.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 839.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 761.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 809.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "byeongjo",
+          "presence": "outside",
+          "x": 860.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 968.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 890.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 938.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "hyeongjo",
+          "presence": "outside",
+          "x": 989.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 1097.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 1019.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 1067.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "gongjo",
+          "presence": "inside",
+          "x": 958.953125,
+          "y": 394.171875,
+          "width": 108,
+          "height": 115.5,
+          "right": 1066.953125,
+          "bottom": 509.671875,
+          "sprite": {
+            "x": 988.953125,
+            "y": 394.171875,
+            "width": 48,
+            "height": 60,
+            "right": 1036.953125,
+            "bottom": 454.171875
+          }
+        },
+        {
+          "id": "sagwan",
+          "presence": "outside",
+          "x": 1247.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 1355.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 1277.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 1325.5,
+            "bottom": 574.5
+          }
+        }
+      ],
+      "king": {
+        "x": 689,
+        "y": 259.9375,
+        "width": 64,
+        "height": 80,
+        "right": 753,
+        "bottom": 339.9375
+      },
+      "room": {
+        "x": 149.0078125,
+        "y": 64.0078125,
+        "width": 1143.984375,
+        "height": 571.984375,
+        "right": 1292.9921875,
+        "bottom": 635.9921875
+      },
+      "scroll": [
+        1366,
+        768
+      ],
+      "command": {
+        "x": 0,
+        "y": 636,
+        "width": 1366,
+        "height": 132,
+        "right": 1366,
+        "bottom": 768
+      }
+    }
+  },
+  {
+    "width": 1366,
+    "height": 768,
+    "label": "manual-return",
+    "geometry": {
+      "actors": [
+        {
+          "id": "yeonguijeong",
+          "presence": "inside",
+          "x": 309.5,
+          "y": 264.28125,
+          "width": 108,
+          "height": 115.5,
+          "right": 417.5,
+          "bottom": 379.78125,
+          "sprite": {
+            "x": 339.5,
+            "y": 264.28125,
+            "width": 48,
+            "height": 60,
+            "right": 387.5,
+            "bottom": 324.28125
+          }
+        },
+        {
+          "id": "jwauijeong",
+          "presence": "outside",
+          "x": 215.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 323.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 245.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 293.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "uuijeong",
+          "presence": "outside",
+          "x": 344.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 452.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 374.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 422.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "ijo",
+          "presence": "outside",
+          "x": 473.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 581.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 503.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 551.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "hojo",
+          "presence": "outside",
+          "x": 602.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 710.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 632.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 680.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "yejo",
+          "presence": "outside",
+          "x": 731.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 839.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 761.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 809.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "byeongjo",
+          "presence": "outside",
+          "x": 860.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 968.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 890.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 938.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "hyeongjo",
+          "presence": "outside",
+          "x": 989.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 1097.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 1019.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 1067.5,
+            "bottom": 574.5
+          }
+        },
+        {
+          "id": "gongjo",
+          "presence": "inside",
+          "x": 958.953125,
+          "y": 394.171875,
+          "width": 108,
+          "height": 115.5,
+          "right": 1066.953125,
+          "bottom": 509.671875,
+          "sprite": {
+            "x": 988.953125,
+            "y": 394.171875,
+            "width": 48,
+            "height": 60,
+            "right": 1036.953125,
+            "bottom": 454.171875
+          }
+        },
+        {
+          "id": "sagwan",
+          "presence": "outside",
+          "x": 1247.5,
+          "y": 514.5,
+          "width": 108,
+          "height": 115.5,
+          "right": 1355.5,
+          "bottom": 630,
+          "sprite": {
+            "x": 1277.5,
+            "y": 514.5,
+            "width": 48,
+            "height": 60,
+            "right": 1325.5,
+            "bottom": 574.5
+          }
+        }
+      ],
+      "king": {
+        "x": 689,
+        "y": 259.9375,
+        "width": 64,
+        "height": 80,
+        "right": 753,
+        "bottom": 339.9375
+      },
+      "room": {
+        "x": 149.0078125,
+        "y": 64.0078125,
+        "width": 1143.984375,
+        "height": 571.984375,
+        "right": 1292.9921875,
+        "bottom": 635.9921875
+      },
+      "scroll": [
+        1366,
+        768
+      ],
+      "command": {
+        "x": 0,
+        "y": 636,
+        "width": 1366,
+        "height": 132,
+        "right": 1366,
+        "bottom": 768
+      }
+    }
+  },
+  {
+    "width": 1366,
+    "height": 768,
+    "label": "animated-departure-and-return",
+    "officials": 10,
+    "samples": 360,
+    "movingSamples": 227
+  }
+]

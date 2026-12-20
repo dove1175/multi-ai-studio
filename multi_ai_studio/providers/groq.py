@@ -106,7 +106,7 @@ class GroqProvider:
                 raise ValueError
             if not content.strip():
                 if finish_reason == "length":
-                    raise ProviderOutputLimitError("groq", finish_reason, self._max_completion_tokens)
+                    raise ProviderOutputLimitError("groq", finish_reason, self._max_completion_tokens, usage=data.get("usage"))
                 raise ValueError
             usage = data.get("usage") or {}
             if not isinstance(usage, dict):
@@ -166,6 +166,8 @@ class GroqProvider:
 
     @staticmethod
     def _check_status(response: httpx.Response) -> None:
+        from multi_ai_studio.providers.quota import check_quota
+        check_quota(response)
         status = response.status_code
         if 200 <= status < 300:
             return

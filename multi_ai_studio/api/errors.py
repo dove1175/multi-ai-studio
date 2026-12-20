@@ -11,7 +11,7 @@ from multi_ai_studio.domain.exceptions import (
     ProviderAuthenticationError, ProviderConnectionError, ProviderNotAllowedError,
     ProviderNotFoundError, ProviderOutputLimitError, ProviderRateLimitError,
     ProviderResponseError, ProviderTimeoutError, StorageConnectionError,
-    StorageTransactionError, StudioError,
+    StorageTransactionError, StudioError, ProviderQuotaExhaustedError,
 )
 
 
@@ -65,8 +65,10 @@ def register_error_handlers(app: FastAPI) -> None:
             (ConversationNotFoundError, 404, "conversation_not_found", "대화를 찾을 수 없습니다."),
             (ConversationConflictError, 409, "conversation_conflict",
              "대화가 변경되었습니다. 기록을 확인한 뒤 직접 다시 요청하세요."),
+            (ProviderQuotaExhaustedError, 429, "provider_quota_exhausted",
+             "사용량 한도 소진이 확인되어 퇴청했습니다. 회복을 확인한 뒤 직접 복귀를 요청하세요."),
             (ProviderRateLimitError, 429, "provider_rate_limit",
-             "AI 호출 한도를 초과했습니다. 한도 복구 후 직접 다시 요청하세요."),
+             "일시적 요청 속도 제한입니다. 사용량 소진으로 판단하지 않으며 자동 재시도하지 않습니다."),
             (ProviderTimeoutError, 504, "provider_timeout", "AI 요청 시간이 초과되었습니다."),
             (ProviderAuthenticationError, 502, "provider_authentication_error",
              "AI Provider 인증 또는 권한을 확인하세요."),

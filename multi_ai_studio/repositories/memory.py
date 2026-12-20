@@ -18,6 +18,28 @@ class InMemoryConversationRepository:
         self._lock = RLock()
         self._courts: dict[str, CourtConfig] = {}
         self._annals: dict[str, tuple[Annal, ...]] = {}
+        self._usage_calls = {}
+        self._usage_blocks = {}
+
+    def record_usage(self, call):
+        if call.provider_id != "mock":
+            with self._lock:
+                self._usage_calls[call.call_id] = call
+
+    def list_usage(self):
+        with self._lock:
+            return tuple(self._usage_calls.values())
+
+    def get_usage_block(self, scope):
+        with self._lock:
+            return self._usage_blocks.get(scope)
+
+    def set_usage_block(self, scope, block):
+        with self._lock:
+            if block is None:
+                self._usage_blocks.pop(scope, None)
+            else:
+                self._usage_blocks[scope] = dict(block)
 
     def rename(self, conversation_id: str, title: str) -> Conversation:
         if not isinstance(title, str) or not title.strip() or len(title) > 80:

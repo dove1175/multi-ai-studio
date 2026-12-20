@@ -28,6 +28,8 @@ class AnnalsTests(unittest.TestCase):
     def enable(self, order=None, auto=True):
         config = self.client.get(self.path + "/court").json()
         config.update(auto_summary=auto)
+        if order is None:
+            config["execution_order"] = ["yeonguijeong", "jwauijeong"]
         if order is not None:
             config["execution_order"] = order
         response = self.client.put(self.path + "/court", json=config)
@@ -42,9 +44,10 @@ class AnnalsTests(unittest.TestCase):
 
     def test_defaults_off_title_uses_first_question_without_extra_calls(self):
         self.assertFalse(self.client.get(self.path + "/court").json()["auto_summary"])
+        version = self.enable(["yeonguijeong", "jwauijeong"], auto=False)
         original = MockProvider.generate
         with patch.object(MockProvider, "generate", autospec=True, side_effect=original) as generate:
-            self.assertEqual(self.run_meeting().status_code, 200)
+            self.assertEqual(self.run_meeting(version).status_code, 200)
             self.assertEqual(generate.call_count, 2)
         self.assertEqual(self.client.get(self.path + "/annals").json(), [])
         self.assertEqual(self.client.get(self.path).json()["title"], "첫 질문 함께 논의")
@@ -150,7 +153,7 @@ class AnnalsTests(unittest.TestCase):
         self.assertEqual(self.client.patch(self.path + f"/annals/{uuid4()}", json={"king_decision": "x" * 16001}).status_code, 422)
 
     def test_optional_summary_plan_counts_selected_provider_catalog(self):
-        config = default_court()
+        config = replace(default_court(), execution_order=("yeonguijeong", "jwauijeong"))
         appointments = tuple(replace(item, provider_id="timely_claude", model_name="test-claude")
                              if item.office_id == "sagwan" else item for item in config.appointments)
         enabled = replace(config, appointments=appointments, auto_summary=True)

@@ -91,7 +91,7 @@ class TimelyClaudeProvider(TimelyProvider):
                 texts.append(block["text"])
             content = "\n".join(texts).strip()
             if not content and reason == "max_tokens":
-                raise ProviderOutputLimitError("timely_claude", reason, self._max_tokens)
+                raise ProviderOutputLimitError("timely_claude", reason, self._max_tokens, usage=data.get("usage"))
             usage = data.get("usage")
             usage = {} if usage is None else usage
             if not isinstance(usage, dict):

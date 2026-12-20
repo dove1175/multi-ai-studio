@@ -59,7 +59,7 @@ class CourtConfig:
         ids = [item.office_id for item in self.appointments]
         if len(ids) != len(OFFICES) or set(ids) != set(OFFICES):
             raise ValueError("Exactly one appointment per office is required.")
-        if (not self.execution_order or len(set(self.execution_order)) != len(self.execution_order)
+        if (len(set(self.execution_order)) != len(self.execution_order)
                 or not set(self.execution_order) <= set(OFFICES)):
             raise ValueError("Select unique offices in execution order.")
         if type(self.version) is not int or self.version < 0:
@@ -83,7 +83,7 @@ def default_court() -> CourtConfig:
         Appointment(office, "mock", "mock-v1",
                     f"당신은 {name}입니다. 담당 역할: {role}. 앞선 논의와 사용자 요구를 반영하고 최종 결정은 국왕인 사용자에게 맡기세요.")
         for office, (name, role) in OFFICES.items()
-    ), ("yeonguijeong", "jwauijeong"))
+    ), ())
 
 
 def execution_plan(config: CourtConfig) -> dict:

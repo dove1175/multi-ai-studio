@@ -24,17 +24,19 @@ export function advanceVisual(previous: CourtVisual, truth: CourtProgress, milli
   return { ...visual, elapsed };
 }
 export function homePosition(index: number) {
-  const seats = [[330,290],[630,290],[235,365],[345,365],[615,365],[725,365],[235,440],[345,440],[615,440],[725,440]];
+  // Two ranks leave room for 1.5x officials, nameplates and the central reporting aisle.
+  const seats = [[180,265],[315,265],[645,265],[780,265],
+    [90,350],[235,350],[375,350],[585,350],[725,350],[870,350]];
   const [x,y] = seats[index] || seats[0];
   return {x,y};
 }
 export function actorPose(index: number, id: string, truth: CourtProgress, visual: CourtVisual, reduced: boolean) {
   const home = homePosition(index), actual = truth.agents[id] || 'waiting';
   let x = home.x, y = home.y, state: AnimationState = actual === 'generating' ? 'work' : 'idle';
-  if (actual === 'departed') return { x:884, y:418, state:'rest' as AnimationState };
+  if (actual === 'departed') return { x:48+index*96, y:610, state:'rest' as AnimationState };
   if (reduced) return { ...home, state:actual === 'generating' ? 'work' as AnimationState : 'idle' as AnimationState };
   if (visual.runId === truth.runId && visual.actor === id && !['error','unknown'].includes(actual)) {
-    const target = { x:480, y:320 };
+    const target = { x:480, y:355 };
     const fraction = Math.min(1, visual.elapsed / 600);
     if (visual.phase === 'walk' || visual.phase === 'return') {
       const t = visual.phase === 'return' ? 1 - fraction : fraction;

@@ -1,8 +1,11 @@
 """Sequential agent execution with shared context and atomic turn storage."""
 
 from collections.abc import Callable, Sequence
+from dataclasses import replace
+from datetime import UTC, datetime
+from multi_ai_studio.domain.usage import UsageCall, account_scope, error_kind
 
-from multi_ai_studio.domain.exceptions import ConversationConflictError, ProviderRateLimitError, ProviderResponseError
+from multi_ai_studio.domain.exceptions import ConversationConflictError, ProviderResponseError
 from multi_ai_studio.services.execution import ExecutionEvent
 from multi_ai_studio.domain.models import (
     AgentConfig,
@@ -30,6 +33,7 @@ class ConversationService:
         self._repository = repository
         self._registry = registry
         self._max_history_messages = max_history_messages
+        self.usage_account_id = None
 
     def start_conversation(self) -> Conversation:
         return self._repository.create()
@@ -68,6 +72,9 @@ class ConversationService:
 
         for agent, provider in zip(agents, providers, strict=True):
             check_cancelled()
+            scope = account_scope(agent.provider_id, self.usage_account_id)
+            if agent.provider_id != "mock" and self._repository.get_usage_block(scope):
+                raise ConversationConflictError("한도 회복 확인 전까지 해당 계정의 신하는 퇴청 상태입니다.")
             notify("agent_started", agent)
             # Recheck the allowed free/subscription route immediately before each invocation.
             self._registry.get(agent.provider_id)
@@ -78,12 +85,19 @@ class ConversationService:
                 + tuple(pending),
             )
             notify("agent_generating", agent)
+            call = UsageCall(conversation_id, agent.agent_id, agent.provider_id,
+                             agent.model_name or provider.metadata.model_name or "unknown", scope)
+            self._repository.record_usage(call)
             try:
                 response = provider.generate(request)
                 if not isinstance(response, GenerationResult):
                     raise ValueError("Provider must return a GenerationResult.")
                 if response.provider_id != agent.provider_id:
                     raise ValueError("Response provider ID does not match the request.")
+                self._repository.record_usage(replace(call, outcome="completed",
+                    model_name=response.model_name or call.model_name,
+                    prompt_tokens=response.prompt_tokens, completion_tokens=response.completion_tokens,
+                    reasoning_tokens=response.reasoning_tokens))
                 pending.append(
                     Message(
                         role=Role.ASSISTANT,
@@ -100,13 +114,22 @@ class ConversationService:
                     )
                 )
             except ProviderResponseError as error:
-                limited = isinstance(error, ProviderRateLimitError) or (
-                    getattr(error, "code", None) == "subscription_sharing_usage_limit_exceeded"
-                )
+                kind = error_kind(error)
+                limited = kind == "quota_exhausted"
+                self._repository.record_usage(replace(call, outcome=kind,
+                    prompt_tokens=getattr(error, "prompt_tokens", None),
+                    completion_tokens=getattr(error, "completion_tokens", None),
+                    reasoning_tokens=getattr(error, "reasoning_tokens", None)))
+                if limited and agent.provider_id != "mock":
+                    reset = getattr(error, "reset_at", None)
+                    self._repository.set_usage_block(scope, {"reason":"quota_exhausted",
+                        "departed_at":datetime.now(UTC).isoformat(),
+                        "reset_at":reset.isoformat() if isinstance(reset, datetime) and reset.tzinfo else None})
                 notify("agent_failed", agent, limited)
                 # Adapters expose only sanitized application errors, retaining their type.
                 raise
             except Exception:
+                self._repository.record_usage(replace(call, outcome="error"))
                 notify("agent_failed", agent)
                 # Do not expose credentials, raw request data, or vendor errors.
                 # No message is persisted until every agent has succeeded.

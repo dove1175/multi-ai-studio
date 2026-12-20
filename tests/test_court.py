@@ -53,8 +53,9 @@ class CourtTests(unittest.TestCase):
             self.assertTrue(all(item["provider_id"] == "mock" for item in config["appointments"]))
             self.save(config)
             plan = self.client.get(self.path + "/plan").json()
-            self.assertEqual(plan["ai_count"], 2)
-            self.assertEqual(plan["generation_calls"], 2)
+            self.assertEqual(config["execution_order"], [])
+            self.assertEqual(plan["ai_count"], 0)
+            self.assertEqual(plan["generation_calls"], 0)
             self.assertEqual(plan["minimum_http_calls"], 0)
             self.assertEqual(self.repository.get(self.id).messages, ())
 
@@ -111,6 +112,7 @@ class CourtTests(unittest.TestCase):
 
     def test_selected_missing_key_fails_before_any_generation(self):
         config = self.config()
+        config["execution_order"] = ["yeonguijeong", "jwauijeong"]
         config["appointments"][1].update(provider_id="timely", model_name="test-school-model")
         saved = self.save(config)
         with patch.object(MockProvider, "generate", side_effect=AssertionError("Must preflight all keys")):
@@ -118,10 +120,13 @@ class CourtTests(unittest.TestCase):
         self.assertEqual(self.repository.get(self.id).version, 0)
 
     def test_legacy_server_provider_defaults_do_not_activate_unselected_ai(self):
+        config = self.config()
+        config["execution_order"] = ["yeonguijeong", "jwauijeong"]
+        saved = self.save(config)
         app = create_app(Settings(provider_id="timely", planner_provider_id="gemini",
                                   reviewer_provider_id="groq", require_provider_keys=False), self.repository)
         with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000)) as client:
-            response = client.post(self.path + "/meetings", json={"prompt": "Mock only", "config_version": 0})
+            response = client.post(self.path + "/meetings", json={"prompt": "Mock only", "config_version": saved["version"]})
         self.assertEqual(response.status_code, 200, response.text)
         self.assertTrue(all(item["provider_id"] == "mock" for item in response.json()["messages"]))
 
@@ -178,7 +183,10 @@ class CourtTests(unittest.TestCase):
         self.assertEqual(self.config()["version"], 1)
 
     def test_appointment_changes_never_rewrite_historical_provenance(self):
-        self.assertEqual(self.run_meeting().status_code, 200)
+        config = self.config()
+        config["execution_order"] = ["yeonguijeong", "jwauijeong"]
+        saved = self.save(config)
+        self.assertEqual(self.run_meeting(saved["version"]).status_code, 200)
         before = self.repository.get(self.id).messages
         config = self.config()
         config["appointments"][0].update(provider_id="timely", model_name="test-new-model", system_prompt="새 임명 지침")
@@ -205,7 +213,7 @@ class CourtTests(unittest.TestCase):
     def test_validation_rejects_duplicates_unknowns_blanks_and_extra_fields(self):
         original = self.config()
         invalid = []
-        for order in ([], ["king"], ["gongjo", "gongjo"]):
+        for order in (["king"], ["gongjo", "gongjo"]):
             invalid.append({**original, "execution_order": order})
         invalid.append({**original, "version": True})
         invalid.append({**original, "api_key": "do-not-reflect-this"})
@@ -234,7 +242,7 @@ class CourtTests(unittest.TestCase):
         self.assertEqual(self.client.post(path + "/meetings", json={"prompt": "x", "config_version": 0}).status_code, 404)
 
     def test_estimates_include_each_selected_catalog_but_not_unused_offices(self):
-        config = default_court()
+        config = replace(default_court(), execution_order=("yeonguijeong", "jwauijeong"))
         appointments = list(config.appointments)
         appointments[0] = replace(appointments[0], provider_id="chatgpt", model_name="test-plan")
         appointments[1] = replace(appointments[1], provider_id="timely_claude", model_name="test-claude")

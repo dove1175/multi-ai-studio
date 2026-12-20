@@ -49,6 +49,8 @@ class TimelyProvider:
             raise ProviderTimeoutError("Timely 요청 시간이 초과되었습니다.") from None
         except httpx.HTTPError:
             raise ProviderConnectionError("Timely API에 연결하지 못했습니다.") from None
+        from multi_ai_studio.providers.quota import check_quota
+        check_quota(response)
         if response.status_code in (401, 403):
             raise ProviderAuthenticationError("Timely 키와 학교 스페이스·그룹 권한을 확인하세요.")
         if response.status_code == 429:

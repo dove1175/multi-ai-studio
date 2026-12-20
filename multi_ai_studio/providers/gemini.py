@@ -119,7 +119,7 @@ class GeminiProvider:
             ).strip()
             if not text:
                 if finish_reason == "MAX_TOKENS":
-                    raise ProviderOutputLimitError("gemini", finish_reason, self._max_output_tokens)
+                    raise ProviderOutputLimitError("gemini", finish_reason, self._max_output_tokens, usage=data.get("usageMetadata"))
                 raise ValueError
             usage = data.get("usageMetadata") or {}
             if not isinstance(usage, dict):
@@ -176,6 +176,8 @@ class GeminiProvider:
 
     @staticmethod
     def _check_status(response: httpx.Response) -> None:
+        from multi_ai_studio.providers.quota import check_quota
+        check_quota(response)
         status = response.status_code
         if 200 <= status < 300:
             return

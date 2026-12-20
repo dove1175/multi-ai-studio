@@ -55,12 +55,12 @@ class CourtPostgresTests(unittest.TestCase):
         self.assertEqual(restored.messages[0].content, "keep this answer")
         self.assertIsNone(restored.messages[0].office_name)
         self.assertEqual(restored.messages[0].agent_id, "planner")
-        self.assertEqual(self.repo.get_court("legacy"), default_court())
+        self.assertEqual(self.repo.get_court("legacy"), replace(default_court(), version=1, execution_order=("yeonguijeong", "jwauijeong")))
         self.repo.initialize_schema()
         self.assertEqual(self.repo.get("legacy"), restored)
         with self.repo._transaction() as connection:
             versions = connection.execute(sql.SQL("SELECT version FROM {}.schema_migrations ORDER BY version").format(schema)).fetchall()
-        self.assertEqual([row["version"] for row in versions], [1, 2, 3])
+        self.assertEqual([row["version"] for row in versions], [1, 2, 3, 4])
 
     def test_configuration_and_provenance_survive_repository_and_api_restart(self):
         self.repo.initialize_schema()
@@ -192,7 +192,11 @@ class CourtPostgresTests(unittest.TestCase):
                         base_url="http://127.0.0.1", client=("127.0.0.1", 50000)) as client:
             id = client.post("/conversations").json()["conversation_id"]
             path = f"/conversations/{id}"
-            result = client.post(path + "/court/meetings", json={"prompt": "첫 회의", "config_version": 0})
+            config = client.get(path + "/court").json()
+            self.assertEqual(config["execution_order"], [])
+            config["execution_order"] = ["yeonguijeong", "jwauijeong"]
+            saved = client.put(path + "/court", json=config).json()
+            result = client.post(path + "/court/meetings", json={"prompt": "첫 회의", "config_version": saved["version"]})
             self.assertEqual(result.status_code, 200, result.text)
             self.assertEqual(client.get(path + "/annals").json(), [])
             config = client.get(path + "/court").json()
@@ -210,6 +214,26 @@ class CourtPostgresTests(unittest.TestCase):
         self.assertEqual([m.office_id for m in records[0].minister_opinions], ["yeonguijeong", "jwauijeong"])
         self.assertEqual(restarted.get(id).title, "첫 회의")
         self.assertEqual(len(restarted.get(id).messages), 7)
+
+    def test_usage_and_quota_persist_independently_of_rooms_and_mock_is_excluded(self):
+        from multi_ai_studio.domain.usage import UsageCall, summarize
+        self.repo.initialize_schema()
+        room = self.repo.create().conversation_id
+        call = UsageCall(room, "ijo", "gemini", "test-model", "personal:gemini:configured",
+                         prompt_tokens=12, completion_tokens=5)
+        self.repo.record_usage(call)
+        self.repo.record_usage(call)
+        self.repo.record_usage(replace(call, provider_id="mock", call_id=str(uuid4())))
+        self.repo.set_usage_block(call.account_scope, {"reason":"quota_exhausted", "reset_at":None})
+        other = PostgresConversationRepository(self.settings)
+        other.initialize_schema()
+        self.assertEqual(other.list_usage(), (call,))
+        self.assertEqual(summarize(other.list_usage())[0]["cumulative"]["calls"], 1)
+        self.assertIsNotNone(other.get_usage_block(call.account_scope))
+        other.delete(room)
+        self.assertEqual(other.list_usage(), (call,))
+        other.set_usage_block(call.account_scope, None)
+        self.assertIsNone(self.repo.get_usage_block(call.account_scope))
 
 
 if __name__ == "__main__":

@@ -135,6 +135,8 @@ class DiagnosedTimelyProvider(TimelyProvider):
             note(upstream_error_code=code if isinstance(code, str) and code in _CODES else "unrecognized")
             if isinstance(param, str) and param in _PARAMS:
                 note(param=param)
+        from multi_ai_studio.providers.quota import check_quota
+        check_quota(response)
         if response.status_code in (401, 403):
             raise ProviderAuthenticationError("Timely 키와 학교 스페이스·그룹 권한을 확인하세요.")
         if response.status_code == 429:
