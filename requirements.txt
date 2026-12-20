@@ -6,3 +6,6 @@ psycopg[binary]>=3.2.3,<3.4
 fastapi>=0.115,<1
 uvicorn>=0.34,<1
 pydantic>=2.10,<3
+PyJWT[crypto]>=2.10.1,<3
+filelock>=3.18,<4
+pywin32>=308; sys_platform == "win32"

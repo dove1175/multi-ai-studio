@@ -55,7 +55,7 @@ class ConversationService:
         pending: list[Message] = [user_message]
 
         for agent, provider in zip(agents, providers, strict=True):
-            # Recheck the free-only policy immediately before each invocation.
+            # Recheck the allowed free/subscription route immediately before each invocation.
             self._registry.get(agent.provider_id)
             request = GenerationRequest(
                 agent=agent,

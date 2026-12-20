@@ -64,11 +64,22 @@ def run_turn(conversation_id: UUID, payload: TurnRequest, request: Request):
     try:
         selected = replace(
             base, planner_provider_id=planner, reviewer_provider_id=reviewer,
-            require_provider_keys=True,
+            require_provider_keys=True, planner_model_name=payload.planner_model,
+            reviewer_model_name=payload.reviewer_model,
+            chatgpt_account_id=str(payload.chatgpt_account_id) if payload.chatgpt_account_id else None,
         )
     except ValueError:
         raise ProviderConfigurationError() from None
-    service = build_service(selected, repository=request.app.state.repository)
+    if ((payload.planner_model is not None and planner != "chatgpt")
+            or (payload.reviewer_model is not None and reviewer != "chatgpt")):
+        raise ValueError("Model overrides require ChatGPT.")
+    if "chatgpt" in selected.required_provider_ids:
+        account_id = request.app.state.chatgpt_sessions.authorize_browser(
+            request.cookies.get("studio_chatgpt_session"), selected.chatgpt_account_id
+        )
+        selected = replace(selected, chatgpt_account_id=account_id, require_provider_keys=True)
+    service = build_service(selected, repository=request.app.state.repository,
+                            chatgpt_sessions=request.app.state.chatgpt_sessions)
     agents = build_agents(selected)
     if payload.mode == "single":
         agents = agents[:1]

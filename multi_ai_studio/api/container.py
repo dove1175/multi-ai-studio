@@ -5,6 +5,7 @@ import sys
 import uvicorn
 
 from multi_ai_studio.api.app import create_app
+from multi_ai_studio.api.logging import safe_log_config
 from multi_ai_studio.config import Settings
 from multi_ai_studio.domain.exceptions import StudioError
 
@@ -15,7 +16,7 @@ def main() -> int:
         uvicorn.run(
             create_app(settings, trusted_proxy_host="frontend"),
             host="0.0.0.0", port=settings.api_port, workers=1,
-            proxy_headers=False, server_header=False, root_path="/api",
+            proxy_headers=False, server_header=False, root_path="/api", log_config=safe_log_config(),
         )
         return 0
     except (StudioError, ValueError):

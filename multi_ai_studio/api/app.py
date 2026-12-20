@@ -8,6 +8,9 @@ from starlette.concurrency import run_in_threadpool
 from multi_ai_studio.api.errors import register_error_handlers
 from multi_ai_studio.api.middleware import LocalOnlyMiddleware
 from multi_ai_studio.api.routes import router
+from multi_ai_studio.api.chatgpt import router as chatgpt_router
+from multi_ai_studio.chatgpt.config import ChatGPTConfig
+from multi_ai_studio.chatgpt.service import ChatGPTSessions
 from multi_ai_studio.bootstrap import build_repository
 from multi_ai_studio.config import Settings
 from multi_ai_studio.domain.ports import ConversationRepository
@@ -15,7 +18,7 @@ from multi_ai_studio.domain.ports import ConversationRepository
 
 def create_app(
     settings: Settings | None = None, repository: ConversationRepository | None = None,
-    *, trusted_proxy_host: str | None = None,
+    *, trusted_proxy_host: str | None = None, chatgpt_sessions: ChatGPTSessions | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -23,6 +26,9 @@ def create_app(
             require_provider_keys=False
         )
         application.state.settings = selected
+        application.state.chatgpt_sessions = chatgpt_sessions or ChatGPTSessions(
+            ChatGPTConfig.from_env(api_port=selected.api_port)
+        )
         application.state.repository = (
             repository if repository is not None
             else await run_in_threadpool(build_repository, selected)
@@ -37,6 +43,7 @@ def create_app(
     register_error_handlers(application)
     application.add_middleware(LocalOnlyMiddleware, trusted_proxy_host=trusted_proxy_host)
     application.include_router(router)
+    application.include_router(chatgpt_router)
     return application
 
 

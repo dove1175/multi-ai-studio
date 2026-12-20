@@ -27,6 +27,10 @@ class Settings:
     groq_max_completion_tokens: int = 2048
     storage_id: str = "memory"
     api_port: int = 8000
+    chatgpt_model: str | None = None
+    planner_model_name: str | None = None
+    reviewer_model_name: str | None = None
+    chatgpt_account_id: str | None = None
     require_provider_keys: InitVar[bool] = True
 
     def __post_init__(self, require_provider_keys: bool) -> None:
@@ -128,6 +132,9 @@ class Settings:
                 ) from None
         return cls(
             provider_id=values.get("STUDIO_PROVIDER", "mock"),
+            chatgpt_model=values.get("CHATGPT_MODEL") or None,
+            planner_model_name=values.get("STUDIO_PLANNER_MODEL") or None,
+            reviewer_model_name=values.get("STUDIO_REVIEWER_MODEL") or None,
             max_history_messages=max_history_messages,
             gemini_api_key=values.get("GEMINI_API_KEY", ""),
             gemini_model=values.get("GEMINI_MODEL", "gemini-3.1-flash-lite"),

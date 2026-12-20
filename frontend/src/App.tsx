@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, describeError, isAborted } from './api';
 import { MessageCard, formatTime } from './components/MessageCard';
-import { PROVIDERS, type Conversation, type ConversationSummary, type Health, type Message, type Provider } from './types';
+import { ChatGPTConnectionPanel } from './components/ChatGPTConnectionPanel';
+import { PROVIDERS, type Conversation, type ConversationSummary, type Health, type Message, type Provider, type ChatGPTCapabilities } from './types';
 
 function rememberConversation(id: string) {
   const url = new URL(window.location.href);
@@ -33,6 +34,22 @@ export default function App() {
   // Explicit choices override server defaults. A fresh page always starts with Mock.
   const [planner, setPlanner] = useState<Provider>('mock');
   const [reviewer, setReviewer] = useState<Provider>('mock');
+  const [chatgpt, setChatgpt] = useState<ChatGPTCapabilities>({ accountId: null, models: [], ready: false });
+  const [plannerModel, setPlannerModel] = useState('');
+  const [reviewerModel, setReviewerModel] = useState('');
+  const [authRefresh, setAuthRefresh] = useState(0);
+  const previousChatGPTAccount = useRef<string | null>(null);
+  const onChatGPTChange = useCallback((next: ChatGPTCapabilities) => {
+    const changedAccount = previousChatGPTAccount.current !== next.accountId;
+    previousChatGPTAccount.current = next.accountId;
+    setChatgpt(next);
+    setPlannerModel((current) => !changedAccount && next.models.some((model) => model.slug === current) ? current : '');
+    setReviewerModel((current) => !changedAccount && next.models.some((model) => model.slug === current) ? current : '');
+  }, []);
+  const usesChatGPT = planner === 'chatgpt' || reviewer === 'chatgpt';
+  const chatgptSelectionValid = !usesChatGPT || (chatgpt.ready && !!chatgpt.accountId
+    && (planner !== 'chatgpt' || chatgpt.models.some((model) => model.slug === plannerModel))
+    && (reviewer !== 'chatgpt' || chatgpt.models.some((model) => model.slug === reviewerModel)));
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const lock = useRef(false);
@@ -124,7 +141,7 @@ export default function App() {
 
   async function sendQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (lock.current || !conversation || !prompt.trim()) return;
+    if (lock.current || !conversation || !prompt.trim() || !chatgptSelectionValid) return;
     lock.current = true;
     setPending('send');
     setError(null);
@@ -135,6 +152,9 @@ export default function App() {
       const result = await api.run(current.conversation_id, {
         prompt: question, mode: 'collaboration',
         planner_provider: planner, reviewer_provider: reviewer,
+        ...(planner === 'chatgpt' ? { planner_model: plannerModel } : {}),
+        ...(reviewer === 'chatgpt' ? { reviewer_model: reviewerModel } : {}),
+        ...(usesChatGPT && chatgpt.accountId ? { chatgpt_account_id: chatgpt.accountId } : {}),
       });
       setPrompt('');
       setNotice(result.warnings.length ? result.warnings.join(' ') : null);
@@ -151,6 +171,7 @@ export default function App() {
       await refreshList();
     } catch (failure) {
       setError(describeError(failure));
+      if (usesChatGPT) setAuthRefresh((value) => value + 1);
     } finally {
       setPending(null);
       lock.current = false;
@@ -197,21 +218,44 @@ export default function App() {
         </aside>
 
         <main className="main-panel">
+          <ChatGPTConnectionPanel onChange={onChatGPTChange} disabled={busy} refreshVersion={authRefresh} />
           <section className="agent-settings" aria-labelledby="agent-title">
             <div><h2 id="agent-title">협업 모델</h2><p className="muted">Planner의 계획과 대화 문맥을 Reviewer가 이어받습니다.</p></div>
             <div className="model-selectors">
               <label>Planner 모델
                 <select value={planner} disabled={busy} onChange={(event) => setPlanner(event.target.value as Provider)}>
                   {PROVIDERS.map((provider) => <option key={provider.value} value={provider.value}>{provider.label}</option>)}
+                  <option value="chatgpt" disabled={!chatgpt.ready}>ChatGPT · 구독 계정{chatgpt.ready ? "" : " (연결/설정 필요)"}</option>
                 </select>
               </label>
               <span className="flow-arrow" aria-hidden="true">→</span>
               <label>Reviewer 모델
                 <select value={reviewer} disabled={busy} onChange={(event) => setReviewer(event.target.value as Provider)}>
                   {PROVIDERS.map((provider) => <option key={provider.value} value={provider.value}>{provider.label}</option>)}
+                  <option value="chatgpt" disabled={!chatgpt.ready}>ChatGPT · 구독 계정{chatgpt.ready ? "" : " (연결/설정 필요)"}</option>
                 </select>
               </label>
             </div>
+            {(planner === 'chatgpt' || reviewer === 'chatgpt') && <div className="chatgpt-models">
+              {planner === 'chatgpt' && <label>Planner ChatGPT 모델
+                <select value={plannerModel} disabled={busy || !chatgpt.ready}
+                  onChange={(event) => setPlannerModel(event.target.value)}>
+                  <option value="">공식 모델 목록에서 선택</option>
+                  {chatgpt.models.map((model) => <option key={model.slug} value={model.slug}>{model.display_name}</option>)}
+                </select>
+              </label>}
+              {reviewer === 'chatgpt' && <label>Reviewer ChatGPT 모델
+                <select value={reviewerModel} disabled={busy || !chatgpt.ready}
+                  onChange={(event) => setReviewerModel(event.target.value)}>
+                  <option value="">공식 모델 목록에서 선택</option>
+                  {chatgpt.models.map((model) => <option key={model.slug} value={model.slug}>{model.display_name}</option>)}
+                </select>
+              </label>}
+              <p className="setting-note">ChatGPT 구독 이용량 사용 · <a href="https://chatgpt.com/settings/usage"
+                target="_blank" rel="noopener noreferrer">사용량 관리</a>.
+                요청마다 필요한 이전 문맥을 전달하며, 완료되지 않은 스트림은 저장하지 않습니다.</p>
+              {!chatgptSelectionValid && <p className="inline-error">계정 연결·구독 설정과 각 ChatGPT 모델 선택을 확인해 주세요.</p>}
+            </div>}
             <p className="setting-note">기본값은 Mock입니다. 선택한 모델은 다음 질문부터 적용됩니다. Gemini와 GPT-OSS의 키는 백엔드 설정을 사용합니다.</p>
           </section>
 
@@ -247,7 +291,7 @@ export default function App() {
                 placeholder="예: 클라우드 포트폴리오 구축 계획을 제안하고 검토해 줘" aria-describedby="prompt-help" />
               <div className="composer-footer">
                 <p id="prompt-help">{prompt.length.toLocaleString('ko-KR')} / 16,000자 · 현재 대화의 이전 문맥을 함께 전달합니다.</p>
-                <button className="primary" type="submit" disabled={!conversation || busy || !prompt.trim()}>
+                <button className="primary" type="submit" disabled={!conversation || busy || !prompt.trim() || !chatgptSelectionValid}>
                   {pending === 'send' ? '답변 생성 중…' : '협업 실행'}
                 </button>
               </div>

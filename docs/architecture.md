@@ -2,7 +2,7 @@
 
 ## 설계 목표
 
-핵심 서비스가 특정 웹 프레임워크, AI API, 데이터베이스에 의존하지 않도록 구성합니다. Mock, Gemini, Groq Provider와 메모리·PostgreSQL 저장소를 제공하며, 이후 연결할 기술은 인터페이스를 통해 교체합니다.
+핵심 서비스가 특정 웹 프레임워크, AI API, 데이터베이스에 의존하지 않도록 구성합니다. Mock, Gemini, Groq, ChatGPT 구독 Provider와 메모리·PostgreSQL 저장소를 제공하며, 이후 연결할 기술은 인터페이스를 통해 교체합니다.
 
 ```text
 React UI → Vite /api 프록시 → FastAPI routes
@@ -161,6 +161,39 @@ Compose는 호스트의 .env와 .env.db를 변수 치환에만 사용하고 서�
 postgres의 healthy 조건 뒤 backend를, backend의 healthy 조건 뒤 frontend를 시작합니다. DB는 기존 multi-ai-studio_postgres_data 볼륨을 같은 경로에 연결하고 추가 방식의 스키마 초기화만 수행합니다. 시작 의존성은 실행 중의 장애 복구 정책과 별개입니다. 기본 Provider는 Compose에서도 Mock이며 실제 모델은 명시적인 사용자 요청으로 선택합니다.
 
 Kubernetes의 Secret/ConfigMap·probe·리소스 제한·다중 인스턴스 운영과 외부 배포 인증·HTTPS는 후속 단계입니다. 현재 구성은 로컬 포트만 게시하는 개발·포트폴리오 범위입니다.
+
+## ChatGPT 공식 구독 OAuth
+
+`chatgpt/`는 공식 SIWC public-client 등록, 계정 세션, 보호된 파일 저장과 HTTP/OIDC 검증을 담당합니다. 첫 등록은 dynamic client로 시작하지만 발급된 client ID와 검증한 issuer/subject를 별도 계정 레코드에 저장합니다. UUID 기반 host ID를 첫 로그인 전에 생성해 로컬 런타임 수명 동안 재사용합니다. 기존 Provider에는 영향을 주지 않으며 ChatGPT만 별도 chatgpt_plan 비용 분류를 사용합니다.
+
+```mermaid
+sequenceDiagram
+    participant U as 사용자 브라우저
+    participant B as 로컬 FastAPI
+    participant O as OpenAI OAuth/OIDC
+    participant V as 백엔드 인증 저장소
+    U->>B: 연결 시작
+    B->>V: 안정적인 host ID 준비
+    B-->>U: 일회성 로컬 authorize 경로·HttpOnly 시도 쿠키
+    U->>O: 사용자가 직접 로그인·동의
+    O-->>B: loopback callback의 code/state/client ID
+    B->>O: PKCE 코드 교환·공식 JWKS 조회
+    B->>B: 서명·issuer·audience·expiry·nonce·계정 일치 검증
+    B->>V: 계정별 토큰 원자 저장
+    B-->>U: OpenAI 토큰 없는 앱 세션·연결 상태
+```
+
+로그인 시도는 10분·일회성 state/nonce/PKCE와 앱의 pre-login 쿠키에 묶고 callback 오류·재사용·계정 혼합을 거부합니다. 서명은 PyJWT/cryptography로 OpenAI의 공개 JWKS와 RS256을 검증합니다. discovery와 토큰·모델·추론 URL은 공식 HTTPS 경로로 고정하며 리다이렉트·자동 HTTP 재시도·클라이언트 비밀값을 사용하지 않습니다. 보관한 ID token을 브라우저의 로그인 hint로 보내지 않는 공식 account-selector 경로를 선택했습니다.
+
+검증된 계정에 대해서만 별도 앱 HttpOnly 세션을 만들고 서버에는 그 세션 값의 해시와 허용 계정 집합만 저장합니다. 이 쿠키는 ChatGPT 웹의 쿠키가 아닙니다. 웹의 모델 조회·생성·확인·전환·해제는 해당 브라우저가 인증한 계정으로 제한합니다. 기존 대화 API 전체를 다중 사용자 제품으로 바꾼 것은 아니며 로컬 단일 사용자 개발 범위를 유지합니다.
+
+Windows의 토큰 파일은 현재 사용자 DPAPI로 암호화하고, Linux 컨테이너는 backend 전용 Named Volume과 디렉터리 0700/파일 0600으로 보호합니다. Linux 파일은 별도 암호화 없이 권한으로 보호하는 공식 로컬 저장 방식입니다. 파일 잠금 아래 토큰·scope·만료와 회전 refresh token을 한 번에 바꿉니다. 임시 네트워크 오류는 자격 증명을 유지하고 확인된 폐기/만료 오류만 토큰을 지웁니다. 연결 해제는 공식 revocation을 시도하고 로컬 토큰·앱 세션 접근 권한을 제거하지만 등록 매핑과 host ID는 유지합니다.
+
+크레딧 구매·자동 충전·API 키 결제 경로는 없습니다. ChatGPT 측의 앱별 크레딧 허용 설정은 공식 조회/변경 API가 문서화돼 있지 않으므로 사용자가 설정에서 끈 뒤 별도 확인을 완료해야 생성할 수 있습니다. 이 확인은 외부 설정을 검증하는 증명이 아니며 계정 설정의 변경 여부까지 보장하지 않습니다.
+
+모델은 계정의 OAuth token으로 공식 /v1/models 응답 중 visibility=list만 표시합니다. 각 ChatGPT 에이전트에 선택한 slug를 AgentConfig.model_name으로 넘기고 같은 access grant로 모델을 다시 확인한 뒤 /v1/responses를 호출합니다. instructions와 전체 필요한 input 문맥을 보내며 store=false/stream=true를 고정합니다. 지원되지 않는 max_output_tokens·previous_response_id 등은 생략합니다. 완료 이벤트까지 성공해야 전체 턴을 저장하고, 중단/미완료/늦은 한도 오류는 부분 답변을 저장하지 않습니다.
+
+Compose의 기존 DB 볼륨은 유지하며 새 multi-ai-studio_chatgpt_auth 볼륨은 backend만 마운트합니다. Nginx는 /auth/ loopback callback을 프록시하고 callback query를 로그에서 제외합니다. Uvicorn 접근 로그도 query를 제거합니다. 실제 로그인·계정별 모델 접근은 사용자가 직접 확인하고 자동 테스트는 임시 저장소·시험 서명·HTTPX MockTransport만 사용합니다.
 
 ## 테스트 경계
 

@@ -2,10 +2,11 @@
 
 from datetime import datetime
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-ProviderName = Literal["mock", "gemini", "groq"]
+ProviderName = Literal["mock", "gemini", "groq", "chatgpt"]
 
 
 class PublicModel(BaseModel):
@@ -22,6 +23,9 @@ class TurnRequest(PublicModel):
     planner_provider: ProviderName | None = None
     reviewer_provider: ProviderName | None = None
     mode: Literal["collaboration", "single"] = "collaboration"
+    planner_model: str | None = Field(default=None, min_length=1, max_length=200, strict=True)
+    reviewer_model: str | None = Field(default=None, min_length=1, max_length=200, strict=True)
+    chatgpt_account_id: UUID | None = None
 
     @field_validator("prompt")
     @classmethod
@@ -32,7 +36,7 @@ class TurnRequest(PublicModel):
 
     @model_validator(mode="after")
     def check_single_selection(self) -> "TurnRequest":
-        if self.mode == "single" and self.reviewer_provider is not None:
+        if self.mode == "single" and (self.reviewer_provider is not None or self.reviewer_model is not None):
             raise ValueError("single mode does not use a reviewer.")
         return self
 
@@ -94,6 +98,10 @@ class ErrorDetail(PublicModel):
     code: str
     message: str
     details: list[ValidationIssue] | None = None
+    provider_http_status: int | None = None
+    request_id: str | None = None
+    response_shape: str | None = None
+    param: str | None = None
 
 
 class ErrorResponse(PublicModel):

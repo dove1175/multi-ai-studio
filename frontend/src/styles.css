@@ -1,3 +1,21 @@
+.chatgpt-panel { border: 1px solid #dfe5ee; border-radius: 10px; background: #fff; padding: 20px 24px; }
+.chatgpt-controls, .chatgpt-models { display: grid; gap: 12px; }
+.chatgpt-controls { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.chatgpt-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.chatgpt-sign-in { background: #171717; color: #fff; border: 1px solid #171717; border-radius: 7px; }
+.chatgpt-active { font-size: .8rem; color: #405471; margin: 14px 0 0; }
+.chatgpt-pending { padding: 12px; background: #edf3ff; margin-top: 12px; border-radius: 6px; font-size: .82rem; }
+.chatgpt-pending p { margin-bottom: 6px; }
+.chatgpt-pending button { margin-left: 14px; }
+.plan-confirmation { border: 1px solid #ded7bf; border-radius: 7px; background: #fffaf0; margin-top: 12px; padding: 14px; font-size: .8rem; }
+.checkbox-label { display: flex; align-items: start; gap: 8px; margin-bottom: 12px; font-weight: 400; }
+.checkbox-label input { margin-top: 5px; }
+.chatgpt-models { margin-top: 14px; padding-top: 14px; border-top: 1px solid #e8edf4; }
+.chatgpt-welcome { border: 1px solid #dfe5ee; border-radius: 12px; padding: 24px; max-width: min(480px, 90vw); color: #202d40; }
+.chatgpt-welcome::backdrop { background: #15223666; }
+.chatgpt-welcome p { font-size: .87rem; }
+@media (max-width: 900px) { .chatgpt-controls { grid-template-columns: 1fr; } }
+
 :root {
   font-family: Inter, "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
   color: #202d40; background: #f4f6f9; font-synthesis: none;

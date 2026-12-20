@@ -14,12 +14,12 @@ function isErrorBody(value: unknown): value is { error: { code: string; message:
     && typeof error.code === 'string' && typeof error.message === 'string';
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
     response = await fetch('/api' + path, {
       ...options,
-      credentials: 'omit',
+      credentials: options.credentials ?? 'omit',
       redirect: 'error',
       headers: options.body ? { 'Content-Type': 'application/json' } : undefined,
     });
@@ -51,6 +51,7 @@ export const api = {
   run: (id: string, turn: TurnRequest) =>
     request<TurnResponse>(`/conversations/${encodeURIComponent(id)}/messages`, {
       method: 'POST', body: JSON.stringify(turn),
+      credentials: turn.planner_provider === 'chatgpt' || turn.reviewer_provider === 'chatgpt' ? 'same-origin' : 'omit',
     }),
 };
 

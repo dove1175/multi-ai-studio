@@ -1,4 +1,4 @@
-export type Provider = 'mock' | 'gemini' | 'groq';
+export type Provider = 'mock' | 'gemini' | 'groq' | 'chatgpt';
 
 export interface Message {
   message_id: string;
@@ -41,6 +41,9 @@ export interface TurnRequest {
   planner_provider: Provider;
   reviewer_provider: Provider;
   mode: 'collaboration';
+  planner_model?: string;
+  reviewer_model?: string;
+  chatgpt_account_id?: string;
 }
 
 export interface TurnResponse {
@@ -53,6 +56,31 @@ export interface TurnResponse {
 export interface Health {
   status: 'ok';
   storage: 'memory' | 'postgres';
+}
+
+
+export interface ChatGPTAccount {
+  account_id: string;
+  label: string;
+  connected: boolean;
+  plan_usage_enabled: boolean;
+  plan_only_confirmed: boolean;
+  welcome_required: boolean;
+  usage_blocked: boolean;
+}
+
+export interface ChatGPTConnection {
+  accounts: ChatGPTAccount[];
+  active_account_id: string | null;
+  usage_url: string;
+}
+
+export interface ChatGPTModel { slug: string; display_name: string }
+export interface ChatGPTModelCatalog { account_id: string; models: ChatGPTModel[] }
+export interface ChatGPTCapabilities {
+  accountId: string | null;
+  models: ChatGPTModel[];
+  ready: boolean;
 }
 
 export const PROVIDERS: ReadonlyArray<{ value: Provider; label: string }> = [

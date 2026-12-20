@@ -9,11 +9,60 @@
 - React + Vite + TypeScript UI로 대화방·이력·질문·에이전트별 모델 선택을 제공합니다.
 - 기본 에이전트는 `planner`와 `reviewer`이며, 뒤에서 실행되는 에이전트는 앞선 응답을 문맥으로 받습니다.
 - `STUDIO_STORAGE=memory|postgres`로 저장소를 선택하고, 저장된 대화 ID로 이어가거나 기록만 조회할 수 있습니다.
-- Mock, Gemini, Groq Provider를 제공합니다. 무료 등급 지원을 확인한 `gemini-3.1-flash-lite`와 `openai/gpt-oss-120b`만 허용합니다.
+- Mock, Gemini, Groq와 공식 ChatGPT 구독 OAuth Provider를 제공합니다. 무료 등급 지원을 확인한 `gemini-3.1-flash-lite`와 `openai/gpt-oss-120b`만 허용합니다.
 - Planner와 Reviewer의 Provider를 각각 지정할 수 있으며, 응답마다 실제 Provider와 모델 정보를 출력·저장합니다.
 - HTTP 호출에는 `httpx`, 설정 파일 읽기에는 `python-dotenv`를 사용하며 테스트 도구는 기존 `unittest`를 유지합니다.
 - Nginx 웹·FastAPI·PostgreSQL 16의 Docker Compose 3-Tier 환경과 대화 기록 영구 저장을 제공합니다. 호스트 개발의 기존 메모리 모드도 유지합니다.
 - 삼국지 디자인·캐릭터 애니메이션, AWS 배포, 유료 API, OpenClaw 및 Kubernetes 배포는 구현하지 않았습니다.
+
+## ChatGPT 구독 계정 연결 — 공식 OAuth
+
+공식 [오픈소스·로컬 앱 문서](https://developers.openai.com/siwc/token-sharing-open-source)에 따라 Sign in with ChatGPT를 구현했습니다. 첫 등록은 `dynamic_agent_client`를 사용하고 콜백으로 받은 실제 client ID를 재사용합니다. 별도 OpenAI API 키·client secret·파트너 API 키는 사용하지 않습니다. 원격 상용 서비스의 별도 가입 방식과는 범위가 다릅니다. 실제 계정·워크스페이스·지역에서의 이용 가능 여부와 모델은 OpenAI가 결정합니다.
+
+**구독 한도 이후의 크레딧 사용 여부는 ChatGPT 설정에서 사용자가 직접 관리해야 합니다.** 이 앱은 그 설정을 공식 API로 조회·변경하지 않으며, 확인 체크만으로 OpenAI 측 설정 변경을 검증했다고 주장하지 않습니다. 계정 설정에서 이 앱의 크레딧 사용을 끈 뒤에만 앱의 구독 이용 확인을 완료하세요. 이 앱에는 크레딧 구매·추가 결제·자동 충전·API 키 결제 경로와 유료 fallback이 없습니다. Plus의 이용 한도는 다른 앱과 공유되며 앱 전용 추가 할당량을 만들지 않습니다. [공식 계정·사용량 설명](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions)
+
+### 사용자가 직접 로그인하는 순서
+
+```bash
+cd /c/Users/KSG/Desktop/portfolio-project/multi-ai-studio
+docker compose --env-file .env --env-file .env.db up -d --build --wait
+```
+
+1. [127.0.0.1:18080](http://127.0.0.1:18080)에서 **ChatGPT 계정 → Continue with ChatGPT**를 누릅니다. 인증은 `localhost` 대신 `127.0.0.1` 주소에서 시작합니다.
+2. 새로 열린 OpenAI 공식 로그인 화면에서 **사용자가 직접** 로그인·워크스페이스 선택·구독 이용 동의를 진행합니다. 팝업이 차단됐으면 앱의 **공식 로그인 화면 열기** 링크를 직접 누릅니다. 앱은 비밀번호 입력·브라우저 자동화·ChatGPT 세션 쿠키 추출을 하지 않습니다.
+3. `http://127.0.0.1:18080/auth/callback`으로 돌아온 후 결과 창을 닫습니다. 원래 창에서 연결 상태가 갱신되며 필요하면 **계정 상태 새로고침**을 누릅니다.
+4. 처음 연결할 때 나오는 구독 이용 안내를 확인합니다. [ChatGPT 사용량 설정](https://chatgpt.com/settings/usage)에서 해당 앱의 크레딧 사용을 끄고, 앱의 확인 체크와 **구독 이용 설정 확인**을 직접 완료합니다. 확인 전에는 생성 요청을 차단합니다.
+5. Planner 또는 Reviewer에서 **ChatGPT · 구독 계정**을 선택하고, 해당 에이전트의 **공식 모델 목록**에서 모델을 직접 고릅니다. 모델이나 계정 선택만으로 AI를 실행하지 않습니다. 모델 이름을 고정하거나 목록에 없는 모델로 바꾸지 않습니다.
+6. **협업 실행**을 누르면 선택한 ChatGPT 모델을 사용합니다. 다른 에이전트는 기존 Mock·Gemini·GPT-OSS로 유지할 수 있고 두 ChatGPT 에이전트에 서로 다른 모델도 지정할 수 있습니다.
+7. **계정 연결 해제**는 공식 revocation endpoint로 갱신 세션 폐기를 시도한 뒤 로컬 토큰을 지웁니다. 원격 폐기를 확인하지 못한 경우 화면 안내에 따라 ChatGPT 설정에서도 앱 연결을 해제하세요. 등록 client ID·불투명 계정 식별자·host ID와 기존 대화 기록은 유지합니다.
+
+로그인이 유효해도 `chatgpt.tokens.use.direct` 권한이 없으면 구독 생성은 막고 **구독 이용 권한 다시 요청**으로 명시적인 재동의를 진행합니다. 저장된 계정·워크스페이스 등록은 각각 분리하며, 검증이 끝나기 전에는 활성 계정을 바꾸지 않습니다. 화면에는 실명·이메일 대신 등록 순서에 따른 계정 라벨을 표시합니다. 다른 브라우저에서 저장된 계정을 사용하려면 그 브라우저에서도 OAuth 인증을 진행해야 합니다.
+
+### 모델 조회·추론·한도 처리
+
+같은 계정의 OAuth access token으로 공식 `GET https://api.openai.com/v1/models`를 호출하고 `models` 중 `visibility=list`만 서버 순서대로 표시합니다. 화면에는 `display_name`, 요청에는 `slug`를 사용합니다. 계정 변경 시 이전 모델 선택을 초기화합니다. 실제 모델 목록은 로그인 전에는 조회할 수 없으며 테스트에 쓰인 `test-plan-*`는 모의 모델입니다. [공식 모델·추론 규격](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
+
+생성은 OAuth Bearer token으로 공식 `POST /v1/responses`만 사용하며 `store=false`, `stream=true`, 전체 필요한 문맥의 `input` 배열과 `instructions`를 보냅니다. SSE의 `response.completed`를 받은 경우에만 성공으로 처리해 기존 서비스가 턴 전체를 원자 저장합니다. 늦게 도착한 `response.failed`, `response.incomplete`, 끊긴 스트림은 부분 본문을 저장하거나 자동 이어 쓰지 않습니다. 공개된 지원 경로만 사용하며 ChatGPT 웹의 비공식 backend API에는 연결하지 않습니다.
+
+현재 프리뷰는 `max_output_tokens`, `temperature`, `previous_response_id` 등 여러 필드를 지원하지 않으므로 보내지 않습니다. ChatGPT에는 기존 Gemini/Groq의 출력 한도 환경 변수를 적용하지 않으며 한도 메타데이터는 미제공으로 표시합니다. 원격 대화 저장을 사용하지 않고 이 앱의 PostgreSQL/메모리 기록을 문맥으로 전달합니다. 원래 ChatGPT 웹 대화 기록을 가져오는 권한은 없습니다. [공식 프리뷰 제한](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
+
+한도 오류 `subscription_sharing_usage_limit_exceeded`는 새 생성을 중지하고 ChatGPT 사용량 설정으로 안내합니다. 사용자가 확인 후 **한도 확인 후 요청 다시 허용**을 눌러야 해제됩니다. 초기 HTTP 실패와 스트리밍 중 실패의 안전한 코드·HTTP 상태·request ID·응답 형태를 구분하고 원문 오류·토큰은 노출하지 않습니다. 잠정 장애로 토큰을 삭제하지 않으며, 갱신 토큰이 폐기된 것이 확인된 경우에만 재로그인을 요청합니다. 자동 AI 재호출·OAuth 재로그인 반복·모델/결제 경로 전환은 없습니다. [공식 오류·복구 문서](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery)
+
+### 인증 저장과 로컬 개발
+
+- Windows 로컬 API/CLI: `%LOCALAPPDATA%/multi-ai-studio/chatgpt-auth/credentials.bin`. 현재 Windows 사용자에 묶인 DPAPI로 암호화합니다.
+- Docker/Linux: `/var/lib/multi-ai-studio/chatgpt-auth/credentials.bin`. 디렉터리 0700·파일 0600과 비루트 소유권으로 보호하며, **별도의 파일 암호화는 하지 않습니다**. Docker 호스트 관리자·볼륨 접근 권한자는 읽을 수 있는 로컬 런타임 저장소입니다.
+- Compose의 `multi-ai-studio_chatgpt_auth` Named Volume은 backend에만 연결합니다. frontend·PostgreSQL·이미지·Git에는 토큰을 넣지 않습니다. 기존 `multi-ai-studio_postgres_data` 볼륨과 DB 스키마는 그대로 유지합니다.
+- 파일은 원자 교체하고 파일 잠금으로 같은 세션의 회전 refresh token 갱신을 직렬화합니다. 연결 해제 후에도 stable host ID와 검증된 계정/client 매핑은 재사용합니다.
+- 브라우저에는 OpenAI access/refresh/ID token을 전달하지 않습니다. 앱 자체의 HttpOnly 쿠키는 로그인 시도·해당 계정에 대한 앱 세션용이며 ChatGPT 웹의 세션 쿠키가 아닙니다. 쿠키 없이 해당 계정의 모델·생성·연결 해제 API를 사용할 수 없습니다.
+- 콜백 query에는 일시적인 OAuth code/state가 있으므로 Nginx·Uvicorn 로그에서 제외하고, 완료 후 민감한 query가 없는 결과 경로로 이동합니다. 토큰을 로그·URL·브라우저 저장소에 넣지 않습니다.
+- 기존 `.env`, `.env.db`는 수정하지 않습니다. 인증 디렉터리는 프로젝트 밖에 두어야 하며 `.env.example`의 ChatGPT 항목은 비밀 토큰을 받지 않는 런타임 설정뿐입니다.
+
+Conda 로컬 개발에서도 기존 API/Vite 실행 방법을 유지합니다. 기본 callback은 `http://127.0.0.1:8000/auth/callback`입니다. 로컬 API 포트를 바꾸면 기본 callback도 해당 포트를 사용하며 필요 시 현재 셸의 `CHATGPT_REDIRECT_URI`로 정확한 127.0.0.1 callback을 지정합니다. Docker는 웹 포트에 맞춘 값을 별도로 설정합니다. 로컬 런타임과 Docker는 서로 다른 host ID·저장소를 사용하므로 각각 사용자 로그인이 필요합니다. 인증 시도는 단일 API worker 메모리에 10분간 유지하며 서버 재시작 중이던 로그인은 다시 시작해야 합니다.
+
+일반 CLI에서 사용하려면 같은 로컬 런타임의 웹 로그인·구독 설정 확인을 먼저 완료하고, 공식 목록의 slug를 `CHATGPT_MODEL` 또는 `STUDIO_PLANNER_MODEL`/`STUDIO_REVIEWER_MODEL`에 지정합니다. `STUDIO_PROVIDER=chatgpt`도 지원하지만 기본값은 계속 Mock이며 모델을 자동 선택하지 않습니다. 토큰을 환경 변수나 명령행으로 복사하지 마세요.
+
+인증 구현은 [등록·로그인](https://developers.openai.com/siwc/token-sharing-open-source/sign-in), [계정·세션](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions), [토큰 참조](https://developers.openai.com/siwc/token-sharing-open-source/token-reference), [UI 지침](https://developers.openai.com/siwc/ui-ux-guidelines)에 근거합니다. 실제 사용자 로그인과 실제 구독 추론은 이번 자동 검증에서 수행하지 않으며 계정별 지원 여부의 마지막 확인은 사용자가 직접 진행합니다.
 
 ## Docker Compose 전체 실행 — Git Bash
 
@@ -565,6 +614,8 @@ $env:GEMINI_MAX_OUTPUT_TOKENS = "2048"
 
 ## 테스트
 
+ChatGPT 인증/Provider/API 테스트는 실제 계정 대신 시험용 서명 키·토큰·HTTPX MockTransport를 사용합니다. state·nonce·PKCE·OIDC·계정별 앱 세션·DPAPI/파일 권한·원자 교체·동시 refresh 회전·revocation·모델 목록·SSE 완료/미완료·늦은 한도 오류를 확인합니다. PostgreSQL 활성화 시 모의 ChatGPT 응답의 실제 DB 저장·재생성 후 복원도 검사합니다. React 테스트는 수동 로그인 링크·구독 설정 확인·모델/계정 전환·해제 후 요청 중지와 기존 Mock/Gemini/Groq UI를 확인합니다.
+
 활성화된 Python 3.12 Conda 환경에서 실행합니다.
 
 ```powershell
@@ -605,6 +656,11 @@ FastAPI 테스트는 loopback TestClient로 대화 생성·목록·협업·이�
 | `multi_ai_studio/api/container.py` | 컨테이너 전용 바인딩·frontend peer 허용·/api root_path |
 | `tests/test_container_api.py` | 프록시 peer·DNS 변경·실패·위조 헤더·로컬 경계 테스트 |
 | `tests/test_compose_integration.py` | 실제 Nginx/API/DB를 잇는 선택적 Mock HTTP 통합 테스트 |
+| `multi_ai_studio/chatgpt/` | 공식 OAuth/OIDC·계정별 세션·DPAPI/파일 권한 저장·회전 갱신 |
+| `multi_ai_studio/providers/chatgpt.py` | 구독 전용 Responses SSE·공식 모델 카탈로그 검증·완료 확인 |
+| `multi_ai_studio/api/chatgpt.py`, `api/logging.py` | 계정·모델 API·loopback callback·민감 query 로그 제거 |
+| `frontend/src/components/ChatGPTConnectionPanel.tsx` | 수동 로그인·계정 선택/해제·구독 확인·한도 안내 |
+| `tests/test_chatgpt_*.py`, `tests/chatgpt_fakes.py` | 모의 OAuth/서명·SSE·계정 경계·실제 DB 복원 테스트 |
 | `compose.yaml` | Nginx·FastAPI·PostgreSQL, 두 네트워크, 시작 의존성·Healthcheck·기존 볼륨 |
 | `.env.db` | 로컬 DB 전용 설정과 비밀번호. Git 제외, AI 키 없음 |
 | `environment.yml` | Python 3.12 Conda 환경과 기본 패키지 정의 |
@@ -653,15 +709,15 @@ FastAPI 테스트는 loopback TestClient로 대화 생성·목록·협업·이�
 | 하위 패키지의 `__init__.py` | 패키지 경계와 모듈 설명 정의 |
 | `docs/architecture.md` | 의존성 경계, 저장 동작과 향후 확장 방향 |
 
-## 무료 Provider 추가 원칙
+## 무료·구독 Provider 추가 원칙
 
-새 어댑터는 `AIProvider` 인터페이스를 구현하고, 명시적으로 무료인 메타데이터로 등록해야 합니다. 등록소는 유료 또는 요금이 확인되지 않은 Provider를 거부하며, 무료 정책을 해제하는 옵션은 제공하지 않습니다.
+새 어댑터는 `AIProvider` 인터페이스를 구현하고, 명시적으로 무료인 메타데이터로 등록해야 합니다. 등록소는 유료 또는 요금이 확인되지 않은 API Provider를 거부합니다. 사용자 요청으로 추가한 공식 ChatGPT 구독 경로만 별도 `chatgpt_plan` 비용 분류로 허용하며 무료 API라고 표시하지 않습니다. 유료 API 전환 옵션은 제공하지 않습니다.
 
 무료 메타데이터는 코드에서 선언하는 계약이므로 외부 서비스의 실제 청구 조건까지 검증하지는 못합니다. 어댑터를 추가하기 전에 해당 API의 공식 무료 조건과 할당량을 확인해야 합니다. 할당량을 소진하면 실패를 반환하고, 유료 모델이나 유료 경로로 자동 전환하지 않습니다. 무료 서비스와 요금 조건은 변경될 수 있으므로 실제 연동 시 다시 확인해야 합니다.
 
 ## 구조의 한계와 다음 단계
 
-메모리 모드의 대화는 프로세스 종료 시 사라지며, PostgreSQL 모드는 프로세스 사이에 기록과 버전을 공유합니다. 현재는 전체 대화를 읽은 뒤 요청 문맥을 선택하므로 큰 기록에 대한 페이지 조회·보존 정책은 후속 작업입니다. 이전 문맥 제한은 메시지 개수 기준이며, 입력 문맥의 토큰 수 계산이나 요약 기능은 아직 없습니다. 요청의 출력 한도는 Provider별 설정으로 관리합니다.
+메모리 모드의 대화는 프로세스 종료 시 사라지며, PostgreSQL 모드는 프로세스 사이에 기록과 버전을 공유합니다. 현재는 전체 대화를 읽은 뒤 요청 문맥을 선택하므로 큰 기록에 대한 페이지 조회·보존 정책은 후속 작업입니다. 이전 문맥 제한은 메시지 개수 기준이며, 입력 문맥의 토큰 수 계산이나 요약 기능은 아직 없습니다. Gemini/Groq의 출력 한도는 Provider별 설정으로 관리합니다. ChatGPT 구독 프리뷰의 지원되지 않는 출력 제한 필드는 전송하지 않습니다.
 
 Gemini 연결은 Google 공식 [모델 문서](https://aistudio.google.com/docs/models/gemini-3.1-flash-lite), [generateContent REST 규격](https://aistudio.google.com/api-reference/generate-content/generate-content), [API 키 문서](https://aistudio.google.com/docs/api-key), [오류 코드 문서](https://aistudio.google.com/docs/api-errors)를 참고했습니다. Groq 연결은 공식 [Quickstart](https://console.groq.com/docs/quickstart), [모델 문서](https://console.groq.com/docs/model/openai/gpt-oss-120b), [오류 문서](https://console.groq.com/docs/errors)도 참고했습니다. 두 API 모두 SDK 대신 `httpx`로 구현해 요청 형식과 재시도·전환 여부를 직접 제어합니다.
 

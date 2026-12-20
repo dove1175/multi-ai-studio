@@ -1,6 +1,7 @@
 """Translate application failures without reflecting secrets or raw vendor errors."""
 
 from fastapi import FastAPI, Request
+from multi_ai_studio.chatgpt.errors import ChatGPTError
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
@@ -31,6 +32,7 @@ def register_error_handlers(app: FastAPI) -> None:
         allowed = {
             "body", "query", "path", "prompt", "provider", "planner_provider",
             "reviewer_provider", "mode", "conversation_id", "limit", "offset",
+            "planner_model", "reviewer_model", "chatgpt_account_id", "account_id", "confirmed", "consent",
         }
         details = [{
             "location": [part if isinstance(part, int) or part in allowed else "unknown"
@@ -38,6 +40,16 @@ def register_error_handlers(app: FastAPI) -> None:
             "type": issue["type"],
         } for issue in exc.errors()]
         return error_response(422, "validation_error", "요청 데이터 형식을 확인하세요.", details)
+
+    @app.exception_handler(ChatGPTError)
+    async def chatgpt_error(request: Request, exc: ChatGPTError):
+        detail = {"code": exc.code, "message": str(exc)}
+        for name, value in (("provider_http_status", exc.provider_status), ("request_id", exc.request_id),
+                            ("response_shape", exc.shape), ("param", exc.param)):
+            if value is not None:
+                detail[name] = value
+        return JSONResponse(status_code=exc.status, content={"error": detail},
+                            headers={"Cache-Control": "no-store"})
 
     @app.exception_handler(ProviderConfigurationError)
     async def configuration_error(request: Request, exc: ProviderConfigurationError):

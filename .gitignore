@@ -7,6 +7,12 @@
 credentials*.json
 service-account*.json
 
+# OAuth runtime credentials (default storage is outside the project)
+chatgpt-auth/
+.chatgpt-auth/
+credentials.bin
+*.dpapi
+
 # Frontend dependencies and generated files
 node_modules/
 coverage/

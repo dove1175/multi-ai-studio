@@ -45,6 +45,7 @@ class Role(StrEnum):
 
 class ProviderCost(StrEnum):
     FREE = "free"
+    CHATGPT_PLAN = "chatgpt_plan"
     PAID = "paid"
     UNKNOWN = "unknown"
 
@@ -106,11 +107,14 @@ class AgentConfig:
     agent_id: str
     system_prompt: str
     provider_id: str = "mock"
+    model_name: str | None = None
 
     def __post_init__(self) -> None:
         _require_text(self.agent_id, "agent_id")
         _require_text(self.system_prompt, "system_prompt")
         _require_text(self.provider_id, "provider_id")
+        if self.model_name is not None:
+            _require_text(self.model_name, "model_name")
 
 
 @dataclass(frozen=True, slots=True)

@@ -12,6 +12,8 @@ vi.mock('./api', async (importOriginal) => ({
   api: { health: vi.fn(), list: vi.fn(), get: vi.fn(), create: vi.fn(), run: vi.fn() },
 }));
 
+vi.mock('./components/ChatGPTConnectionPanel', () => ({ ChatGPTConnectionPanel: () => null }));
+
 const plannerAnswer = message();
 const reviewerAnswer = message({ message_id: 'answer-2', agent_id: 'reviewer', content: '검토를 완료했습니다.' });
 const question = message({ message_id: 'question-1', role: 'user', content: '포트폴리오 계획', agent_id: null, provider_id: null, model_name: null });

@@ -10,7 +10,10 @@ COPY requirements.txt ./
 RUN python -m pip install --no-cache-dir -r requirements.txt \
     && python -m pip check \
     && groupadd --gid 10001 studio \
-    && useradd --uid 10001 --gid studio --no-create-home studio
+    && useradd --uid 10001 --gid studio --no-create-home studio \
+    && mkdir -p /var/lib/multi-ai-studio/chatgpt-auth \
+    && chown -R studio:studio /var/lib/multi-ai-studio \
+    && chmod 700 /var/lib/multi-ai-studio/chatgpt-auth
 
 # Explicit sources only; credentials never enter any image layer.
 COPY --chown=studio:studio multi_ai_studio/ ./multi_ai_studio/

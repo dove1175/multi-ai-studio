@@ -6,6 +6,9 @@ from multi_ai_studio.domain.ports import ConversationRepository
 from multi_ai_studio.domain.exceptions import ProviderNotFoundError
 from multi_ai_studio.domain.models import AgentConfig
 from multi_ai_studio.providers.gemini import GeminiProvider
+from multi_ai_studio.providers.chatgpt import ChatGPTProvider
+from multi_ai_studio.chatgpt.config import ChatGPTConfig
+from multi_ai_studio.chatgpt.service import ChatGPTSessions
 from multi_ai_studio.providers.groq import GroqProvider
 from multi_ai_studio.providers.mock import MockProvider
 from multi_ai_studio.providers.registry import ProviderRegistry
@@ -20,11 +23,13 @@ def build_agents(settings: Settings) -> tuple[AgentConfig, ...]:
             "planner",
             "사용자 요구사항에 맞는 실행 계획을 제안하세요.",
             settings.planner_provider,
+            settings.planner_model_name or settings.chatgpt_model if settings.planner_provider == "chatgpt" else None,
         ),
         AgentConfig(
             "reviewer",
             "앞선 AI의 답변을 검토하고 개선점을 제안하세요.",
             settings.reviewer_provider,
+            settings.reviewer_model_name or settings.chatgpt_model if settings.reviewer_provider == "chatgpt" else None,
         ),
     )
 
@@ -39,13 +44,14 @@ def build_repository(settings: Settings) -> ConversationRepository:
 
 def build_service(
     settings: Settings | None = None, *, repository: ConversationRepository | None = None,
+    chatgpt_sessions: ChatGPTSessions | None = None,
 ) -> ConversationService:
     settings = settings if settings is not None else Settings.from_env()
     registry = ProviderRegistry()
     registry.register(MockProvider())
     # Validate every selection before creating any external adapter.
     if any(
-        provider_id not in ("mock", "gemini", "groq")
+        provider_id not in ("mock", "gemini", "groq", "chatgpt")
         for provider_id in settings.required_provider_ids
     ):
         raise ProviderNotFoundError("설정된 Provider가 등록되어 있지 않습니다.")
@@ -68,6 +74,10 @@ def build_service(
                     max_completion_tokens=settings.groq_max_completion_tokens,
                 )
             )
+        elif provider_id == "chatgpt":
+            sessions = chatgpt_sessions or ChatGPTSessions(ChatGPTConfig.from_env(api_port=settings.api_port))
+            registry.register(ChatGPTProvider(sessions, model=settings.chatgpt_model,
+                                             account_id=settings.chatgpt_account_id))
         registry.get(provider_id)
     return ConversationService(
         repository=repository if repository is not None else build_repository(settings),

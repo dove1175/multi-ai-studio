@@ -30,6 +30,7 @@ export default defineConfig({
   build: { sourcemap: false },
   test: {
     environment: 'jsdom',
+    environmentOptions: { jsdom: { url: 'http://127.0.0.1:5173' } },
     setupFiles: ['./src/test/setup.ts'],
     clearMocks: true,
     restoreMocks: true,

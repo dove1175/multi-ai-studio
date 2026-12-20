@@ -76,7 +76,10 @@ class LocalOnlyMiddleware:
             await error_response(400, "invalid_host", "허용되지 않은 Host입니다.")(scope, receive, send)
             return
         origins = [value.decode("latin-1") for key, value in headers if key.lower() == b"origin"]
-        if origins:
+        route_path = scope.get("path", "").removeprefix(scope.get("root_path", ""))
+        oauth_origin = (route_path == "/auth/callback" and scope.get("method") == "GET"
+                        and origins == ["https://auth.openai.com"])
+        if origins and not oauth_origin:
             try:
                 origin = urlsplit(origins[0])
                 if (

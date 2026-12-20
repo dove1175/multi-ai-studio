@@ -1,4 +1,8 @@
 .git
+**/chatgpt-auth
+**/.chatgpt-auth
+**/credentials.bin
+**/*.dpapi
 **/.env
 **/.env.*
 frontend/

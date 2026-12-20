@@ -43,6 +43,9 @@ services:
       STUDIO_REVIEWER_PROVIDER: mock
       STUDIO_API_PORT: "8000"
       STUDIO_MAX_HISTORY_MESSAGES: ${STUDIO_MAX_HISTORY_MESSAGES:-50}
+      CHATGPT_AUTH_DIR: /var/lib/multi-ai-studio/chatgpt-auth
+      CHATGPT_REDIRECT_URI: http://127.0.0.1:${STUDIO_WEB_PORT:-18080}/auth/callback
+      CHATGPT_TIMEOUT_SECONDS: ${CHATGPT_TIMEOUT_SECONDS:-120}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       POSTGRES_DB: ${POSTGRES_DB:-multi_ai_studio}
@@ -58,6 +61,9 @@ services:
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
       GROQ_TIMEOUT_SECONDS: ${GROQ_TIMEOUT_SECONDS:-30}
       GROQ_MAX_COMPLETION_TOKENS: ${GROQ_MAX_COMPLETION_TOKENS:-2048}
+    volumes:
+      # Protected credentials and stable host identity belong to backend only.
+      - chatgpt_auth:/var/lib/multi-ai-studio/chatgpt-auth
     # No host port. Only frontend and DB share these Docker networks.
     expose: ["8000"]
     networks: [web, data]
@@ -70,7 +76,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
-    stop_grace_period: 30s
+    stop_grace_period: 420s
 
   frontend:
     image: multi-ai-studio-frontend:local
@@ -106,6 +112,8 @@ networks:
     driver: bridge
 
 volumes:
+  chatgpt_auth:
+    name: multi-ai-studio_chatgpt_auth
   postgres_data:
     # Pin the existing volume name even if a caller changes the Compose project name.
     name: multi-ai-studio_postgres_data
