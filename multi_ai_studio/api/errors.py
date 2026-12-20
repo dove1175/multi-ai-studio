@@ -33,6 +33,8 @@ def register_error_handlers(app: FastAPI) -> None:
             "body", "query", "path", "prompt", "provider", "planner_provider",
             "reviewer_provider", "mode", "conversation_id", "limit", "offset",
             "planner_model", "reviewer_model", "chatgpt_account_id", "account_id", "confirmed", "consent",
+            "appointments", "office_id", "provider_id", "model_name", "system_prompt",
+            "execution_order", "version", "config_version",
         }
         details = [{
             "location": [part if isinstance(part, int) or part in allowed else "unknown"

@@ -58,6 +58,11 @@ code { font-family: Consolas, ui-monospace, monospace; font-size: .88em; }
 .sidebar-note { font-size: .75rem; color: #68798f; border-top: 1px solid #e8edf4; padding-top: 14px; margin: 14px 0 0; }
 .main-panel { min-width: 0; display: grid; gap: 18px; }
 .agent-settings { padding: 20px 24px; }
+.court-settings fieldset { min-width: 0; border: 1px solid #dfe5ee; padding: 16px; }
+.court-settings details { padding: 8px 0; overflow-wrap: anywhere; }
+.court-settings details label { margin-top: 10px; }
+.court-settings details textarea { width: 100%; resize: vertical; }
+.court-settings summary { cursor: pointer; }
 .muted { font-size: .82rem; color: #68798f; margin-bottom: 12px; }
 .model-selectors { display: grid; grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr); gap: 12px; align-items: end; }
 label { display: grid; gap: 6px; font-size: .85rem; font-weight: 600; }

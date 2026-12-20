@@ -79,6 +79,7 @@ class Message:
     completion_tokens: int | None = None
     reasoning_tokens: int | None = None
     prompt_tokens: int | None = None
+    office_name: str | None = None
 
     @property
     def is_truncated(self) -> bool:
@@ -95,6 +96,8 @@ class Message:
         _require_text(self.message_id, "message_id")
         if self.agent_id is not None:
             _require_text(self.agent_id, "agent_id")
+        if self.office_name is not None:
+            _require_text(self.office_name, "office_name")
         if self.provider_id is not None:
             _require_text(self.provider_id, "provider_id")
         if self.model_name is not None:
@@ -109,6 +112,7 @@ class AgentConfig:
     system_prompt: str
     provider_id: str = "mock"
     model_name: str | None = None
+    office_name: str | None = None
 
     def __post_init__(self) -> None:
         _require_text(self.agent_id, "agent_id")
@@ -116,6 +120,8 @@ class AgentConfig:
         _require_text(self.provider_id, "provider_id")
         if self.model_name is not None:
             _require_text(self.model_name, "model_name")
+        if self.office_name is not None:
+            _require_text(self.office_name, "office_name")
 
 
 @dataclass(frozen=True, slots=True)

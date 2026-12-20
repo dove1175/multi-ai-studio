@@ -11,9 +11,89 @@
 - `STUDIO_STORAGE=memory|postgres`로 저장소를 선택하고, 저장된 대화 ID로 이어가거나 기록만 조회할 수 있습니다.
 - Mock, 직접 연결 Gemini, Groq, 공식 ChatGPT 구독 OAuth와 가천대 Timely 학교 GPT·Claude·Gemini·Solar Provider를 제공합니다. 직접 연결 Gemini/Groq는 무료 등급 지원을 확인한 `gemini-3.1-flash-lite`와 `openai/gpt-oss-120b`만 허용하며, ChatGPT/Timely는 각 계정의 공식 모델 목록에서 직접 선택합니다.
 - Planner와 Reviewer의 Provider를 각각 지정할 수 있으며, 응답마다 실제 Provider와 모델 정보를 출력·저장합니다.
+- 조선 관직 10개의 Provider·모델·역할 프롬프트를 대화방별로 임명하고, 선택한 신하만 원하는 순서로 협업시킬 수 있습니다.
 - HTTP 호출에는 `httpx`, 설정 파일 읽기에는 `python-dotenv`를 사용하며 테스트 도구는 기존 `unittest`를 유지합니다.
 - Nginx 웹·FastAPI·PostgreSQL 16의 Docker Compose 3-Tier 환경과 대화 기록 영구 저장을 제공합니다. 호스트 개발의 기존 메모리 모드도 유지합니다.
-- 삼국지 디자인·캐릭터 애니메이션, AWS 배포, 유료 API, OpenClaw 및 Kubernetes 배포는 구현하지 않았습니다.
+- 타이쿤 디자인·캐릭터 애니메이션·사관 자동 요약, AWS 배포, 유료 API, OpenClaw 및 Kubernetes 배포는 구현하지 않았습니다.
+
+## 조선 관직 기반 협업
+
+국왕은 **사용자이며 최종 의사결정자**입니다. 국왕용 AI는 만들거나 호출하지 않습니다.
+
+| 관직 ID | 관직 | 기본 역할 |
+| --- | --- | --- |
+| `yeonguijeong` | 영의정 | 총괄 기획 |
+| `jwauijeong` | 좌의정 | 분석 및 검토 |
+| `uuijeong` | 우의정 | 대안 제시 |
+| `ijo` | 이조판서 | 인사 및 일정 관리 |
+| `hojo` | 호조판서 | 경제 및 재무 분석 |
+| `yejo` | 예조판서 | 교육 및 문서 작성 |
+| `byeongjo` | 병조판서 | 보안 및 전략 |
+| `hyeongjo` | 형조판서 | 규칙 및 리스크 검토 |
+| `gongjo` | 공조판서 | 개발 및 인프라 구축 |
+| `sagwan` | 사관 | 대화 기록 및 요약 |
+
+### 화면에서 사용
+
+1. 대화방을 만들거나 선택하고 **조선 관직 협업 사용**을 켭니다. 기존 Planner/Reviewer 모드는 그대로 남습니다.
+2. 관직별 상세 항목에서 Provider·모델·역할 프롬프트를 임명합니다. 기본 임명은 모두 Mock(`mock-v1`), 기본 회의 참여는 영의정 → 좌의정입니다.
+3. **회의 참여 신하** 체크박스와 ↑/↓ 버튼으로 참여자·실행 순서를 정합니다. 최소 1명, 최대 10명이며 같은 관직을 중복 실행하지 않습니다.
+4. **관직 설정 저장 및 호출 계획 확인**을 누릅니다. 변경한 설정은 저장 전 실행할 수 없습니다. PostgreSQL 모드에서는 대화방을 다시 열거나 서버를 재시작해도 임명·지침·순서가 복원됩니다. 메모리 모드는 프로세스 종료 시 사라집니다.
+5. 실행할 AI 수, 예상 생성 호출, 원격 HTTP 최소 호출을 확인하고 **국왕의 질문 → 관직 회의 실행**을 누릅니다. 선택하지 않은 관직은 어댑터 생성·생성 호출·키/계정 요구 대상에서 제외됩니다.
+
+Mock·직접 Gemini·Groq는 기존 고정 모델만 사용합니다. ChatGPT는 기존 계정 연결·구독 설정과 공식 목록을 재사용합니다. Timely 4종은 관직별 **공식 모델 목록 조회**를 직접 눌러 선택합니다. 저장된 모델 ID는 원격 조회 없이 복원하고, 실제 실행 직전에 기존 Provider가 공식 목록으로 재검증합니다. Provider 선택·설정 저장·계획 확인만으로 원격 목록이나 AI 생성을 실행하지 않습니다. 모델 재조회는 같은 Provider를 쓰는 관직의 선택을 초기화합니다.
+
+선택한 신하가 N명이면 생성 요청은 **정상 완료 기준 N회**, 재시도는 없습니다. Mock은 외부 HTTP 0회입니다. ChatGPT/Timely는 선택한 관직마다 생성 직전 목록 확인이 최소 1회 추가되며, Claude/Gemini 목록 페이지 수에 따라 더 늘어납니다. 인증 갱신·사용자의 수동 모델 조회는 회의 예상 HTTP 수에서 별도입니다. 이 수치는 금액·토큰·무료 사용을 보장하는 견적이 아닙니다.
+
+각 신하는 자신의 역할 지침, 기존 최근 대화(`STUDIO_MAX_HISTORY_MESSAGES`, 기본 50개), 이번 질문과 **이번 회의에서 앞서 실행된 모든 답변**을 받습니다. 이번 회의의 선행 답변은 과거 기록 개수 제한으로 잘라내지 않습니다. 모든 신하가 성공해야 질문과 답변을 한 번에 저장하며, 실패하면 이후 신하는 실행하지 않습니다. 이미 소모한 외부 크레딧은 되돌릴 수 없습니다.
+
+사관은 **사용자가 참여자로 선택할 때만** 일반 신하처럼 실행합니다. 백그라운드 자동 요약·추가 사관 호출·타이쿤 화면·캐릭터 애니메이션은 구현하지 않았습니다.
+
+### 관직 API
+
+| 메서드와 경로 | 동작 |
+| --- | --- |
+| `GET /court/offices` | 국왕과 관직 10개의 ID·명칭·역할 |
+| `GET /conversations/{id}/court` | 임명·지침·참여 순서·설정 버전 조회 (미설정 대화는 Mock 기본값, 버전 0) |
+| `PUT /conversations/{id}/court` | `appointments` 10개, `execution_order`, 현재 `version`으로 전체 설정 저장 |
+| `GET /conversations/{id}/court/plan` | AI 수·생성 호출·최소 목록/HTTP 호출 수, 설정 버전 조회. AI 호출 없음 |
+| `POST /conversations/{id}/court/meetings` | `prompt`, `config_version`, 필요한 경우 `chatgpt_account_id`로 저장된 순서 실행 |
+
+`appointments`의 항목은 `office_id`, `provider_id`, `model_name`, `system_prompt`입니다. `execution_order`에 나열한 관직만 해당 순서로 실행합니다. 설정 저장 시 예상 버전이 다르거나 실행 요청의 `config_version`이 오래되면 **409**, 알 수 없는 관직·Provider, 중복 참여/임명, 빈 지침·모델, 추가 필드는 **422**입니다. 자동 재시도하지 말고 설정을 다시 조회하세요. 회의 도중 설정을 바꾸더라도 이미 시작한 회의는 시작 시점의 불변 설정으로 진행합니다.
+
+예를 들어 GET으로 받은 설정의 `execution_order`를 `["gongjo", "uuijeong", "jwauijeong"]`으로 수정해 PUT으로 저장한 뒤, 반환된 설정 버전을 사용합니다.
+
+```json
+{
+  "prompt": "개발 계획을 세우고 대안을 제안한 뒤 검토해 줘",
+  "config_version": 1
+}
+```
+
+응답은 기존 `TurnResponse` 형태이며 각 답변에 `agent_id`(관직 ID), **당시 `office_name`**, 실제 `provider_id`·`model_name`을 저장합니다. 임명을 바꿔도 과거 출처는 변경하지 않습니다. 기존 Planner/Reviewer 메시지의 `office_name`은 `null`이며 임의의 관직으로 변환하지 않습니다. 기존 `/messages`, CLI 옵션·출력(기존 에이전트), 대화 ID와 데이터는 호환됩니다. 관직 실행은 신규 UI/API로 제공하며 CLI로 같은 기록을 조회하거나 기존 Planner/Reviewer 대화를 이어갈 수 있습니다.
+
+### 데이터 보존형 마이그레이션과 안전한 검증
+
+`repositories/sql/002_court.sql`은 `messages.office_name` nullable 열과 `court_configs` 테이블만 추가합니다. 대화·기존 메시지·볼륨을 삭제하거나 과거 발화자를 다시 매핑하지 않습니다. 초기화는 기존 advisory 트랜잭션 잠금 아래 v1 → v2를 멱등 적용하고, 설정 버전은 대화 메시지 버전과 별도로 관리합니다. **새 백엔드를 PostgreSQL에 연결해 시작하면 마이그레이션이 적용되므로, 운영 적용은 사용자가 백업·점검 후 별도로 진행해야 합니다.**
+
+실제 환경 파일·운영 DB·AI에 접근하지 않는 회귀 검증:
+
+```bash
+python -m tests.run_offline
+```
+
+프런트엔드는 `frontend/`에서 `npm test`, `npm run build`로 검증합니다. `tests/test_court.py`는 10개 관직 전체 Mock 실행, 순서·문맥·역할 지침, 미선택 제외, 혼합 Provider 모의 응답, 호출 계획, 원자 실패, 복원·버전 충돌과 기존 API 호환성을 검증합니다. UI 테스트는 설정·참여자·순서·수동 모델 조회·계획·실행과 과거 관직 표시를 검증합니다.
+
+`tests/test_court_postgres.py`는 **별도로 만든 일회용 PostgreSQL**의 임의 loopback 포트를 `STUDIO_COURT_TEST_PORT`로 지정할 때만 실행합니다. 공개된 테스트 전용 DB/사용자 `court_test`, 비밀번호 `court_test_only`를 사용하고 `.env`/`.env.db`를 읽지 않습니다. 운영 포트를 지정하지 마세요. v1 기존 행 보존·반복 마이그레이션·설정/답변 복원·동시 저장 충돌을 검증합니다. 테스트 스키마는 일회용 컨테이너 제거 시 함께 사라지며 기존 DB에 대한 삭제 명령은 없습니다.
+
+비밀 환경 파일을 읽거나 서비스를 재시작하지 않고 **이미지만** 재빌드:
+
+```bash
+docker build -f Dockerfile.backend -t multi-ai-studio-backend:local .
+docker build -f frontend/Dockerfile -t multi-ai-studio-frontend:local frontend
+```
+
+위 빌드는 운영 컨테이너/DB를 재생성하지 않습니다. 기존 서비스에 새 버전을 적용하는 `compose up`은 이번 검증과 분리합니다.
 
 ## 가천대 Timely 학교 GPT — 공식 Responses API
 

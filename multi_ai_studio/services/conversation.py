@@ -74,6 +74,7 @@ class ConversationService:
                         role=Role.ASSISTANT,
                         content=response.content,
                         agent_id=agent.agent_id,
+                        office_name=agent.office_name,
                         provider_id=response.provider_id,
                         model_name=response.model_name or provider.metadata.model_name,
                         finish_reason=response.finish_reason,

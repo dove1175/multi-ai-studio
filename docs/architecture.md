@@ -33,6 +33,36 @@ domain/models: 위 구성에서 공유하는 데이터 모델
 
 도메인 모델은 요청 문맥을 수정 가능한 저장소 내부 목록과 공유하지 않습니다. 저장소 조회는 불변 스냅샷을 반환합니다.
 
+## 조선 관직 협업 계층
+
+`domain/court.py`는 국왕(사용자)과 10개 AI 관직의 경계를 정의합니다. `Appointment`는 관직 ID·Provider·모델·지침이며, `CourtConfig`는 모든 관직 임명, 선택한 관직의 실행 순서, 별도 설정 버전을 갖는 불변 값입니다. 모든 관직은 정확히 한 번 임명하고 참여 목록은 비어 있지 않은 중복 없는 부분집합이어야 합니다. 기본값은 모든 관직 Mock, 영의정 → 좌의정 참여입니다. 사관도 명시적으로 참여할 때만 실행하고 자동 요약은 하지 않습니다.
+
+```text
+CourtPanel (임명/참여/순서/계획)
+  → api/court (검증 및 저장된 설정 스냅샷 선택)
+      ├─ repository.get_court / save_court (낙관적 설정 버전)
+      ├─ domain/court.execution_plan (부작용 없는 호출 수 계산)
+      └─ build_service(provider_ids=선택한 Provider만)
+          → 기존 ConversationService.run_turn(선택한 관직의 AgentConfig 목록)
+              → 기존 문맥 전달·순차 실행·턴 원자 저장
+```
+
+신규 `/court` API는 기존 Planner/Reviewer 선택을 덮어쓰거나 재해석하지 않습니다. 먼저 모든 선택 Provider의 키를 검증하고 ChatGPT를 선택했을 때만 기존 브라우저 인증을 확인합니다. 미선택 관직의 어댑터·자격 증명·모델 목록·생성을 준비하지 않습니다. 같은 Provider의 여러 관직은 어댑터를 공유하지만 `AgentConfig.model_name`으로 독립 모델을 사용합니다. 직접 Gemini/Groq는 기존 허용 고정 모델 정책을 유지합니다.
+
+`execution_plan`은 선택 AI 수와 정상 완료 시 생성 수 N을 계산하며, Mock은 외부 HTTP에서 제외합니다. ChatGPT/Timely의 생성 전 목록 조회를 관직마다 최소 1회 가산하고 Claude/Gemini의 페이지 추가 가능성을 구분합니다. 수동 목록 조회와 OAuth 갱신은 별도입니다. 모델 목록을 조회해 견적을 만들거나 실제 요금·사용량을 추정하지 않습니다.
+
+신규 API의 설정 `version`은 메시지 턴 `version`과 독립적입니다. PUT은 현재 설정 버전으로 CAS 저장하고, 회의 POST는 `config_version`이 읽은 설정과 일치할 때만 시작합니다. 이후 임명이 바뀌어도 실행 중 회의는 이미 선택한 불변 설정을 사용합니다. 대화 메시지가 동시에 변경되면 기존 턴 저장의 버전 검사로 충돌하며 자동 AI 재실행은 없습니다.
+
+`AgentConfig.office_name`을 응답 시 `Message.office_name`에 복사합니다. 관직 ID는 기존 `agent_id`, 실제 반환 Provider·모델은 기존 출처 필드에 보관합니다. 과거 메시지를 현재 임명에서 조인해 표시하지 않으므로 재임명 후에도 당시 관직·출처가 남습니다. 기존 메시지의 관직명은 null로 두고 Planner/Reviewer 동작과 CLI 옵션을 유지합니다.
+
+### v2 추가 마이그레이션
+
+`002_court.sql`은 `messages.office_name TEXT NULL`과 `court_configs(conversation_id PK/FK, version, config JSONB)`만 추가합니다. JSON에는 임명 10개와 실행 순서를 저장하며 키·계정 토큰은 포함하지 않습니다. 기존 초기화의 advisory 트랜잭션 잠금 아래 v1과 v2 스크립트를 멱등 적용하고 지원 버전 2를 확인합니다. 실패 시 초기화 전체를 롤백합니다. 기존 행·테이블·볼륨 삭제나 Planner/Reviewer 관직 변환은 없습니다.
+
+관직 설정 읽기는 대화 행 `FOR SHARE`, 저장은 `FOR UPDATE`로 직렬화해 첫 저장 경쟁까지 버전으로 감지합니다. 메시지 버전은 설정 저장으로 증가시키지 않습니다. 생성 도중 DB 트랜잭션·행 잠금을 잡아두지 않습니다. 메모리 구현은 같은 계약을 `RLock`과 불변 스냅샷으로 제공합니다.
+
+검증은 오프라인 전체 테스트와 관직 Mock/UI 테스트, 별도 일회용 PostgreSQL 테스트로 나눕니다. 일회용 테스트는 환경 파일을 읽지 않고 v1 데이터 보존, 멱등 초기화, API/저장소 재생성 후 복원 및 동시 설정 저장을 확인합니다. 운영 DB 마이그레이션·컨테이너 재시작은 이미지 재빌드와 별개로 사용자가 적용해야 합니다.
+
 ## 무료 Provider 정책
 
 Provider 메타데이터의 비용 상태는 `FREE`, `PAID`, `UNKNOWN`으로 구분합니다. 등록소는 `FREE`인 Provider만 등록하고 반환합니다. 비용 상태를 생략하거나 불명으로 남긴 새 구현이 우연히 사용되지 않도록 합니다. 기본 Mock Provider는 네트워크를 사용하지 않습니다. Gemini는 `gemini-3.1-flash-lite`, Groq는 `openai/gpt-oss-120b`만 허용합니다. 외부 Provider는 실제 선택된 경우에만 한 번 등록하며 Mock은 항상 유지합니다. Groq 요청은 `on_demand`를 명시하고 다른 등급으로 자동 전환하지 않습니다. `FREE` 메타데이터는 모델의 무료 등급 지원을 의미하며 계정의 실제 결제 등급을 검증했다는 뜻은 아닙니다.

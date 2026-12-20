@@ -9,6 +9,7 @@ from multi_ai_studio.api.errors import register_error_handlers
 from multi_ai_studio.api.middleware import LocalOnlyMiddleware
 from multi_ai_studio.api.routes import router
 from multi_ai_studio.api.chatgpt import router as chatgpt_router
+from multi_ai_studio.api.court import router as court_router
 from multi_ai_studio.chatgpt.config import ChatGPTConfig
 from multi_ai_studio.chatgpt.service import ChatGPTSessions
 from multi_ai_studio.bootstrap import build_repository
@@ -44,6 +45,7 @@ def create_app(
     application.add_middleware(LocalOnlyMiddleware, trusted_proxy_host=trusted_proxy_host)
     application.include_router(router)
     application.include_router(chatgpt_router)
+    application.include_router(court_router)
     return application
 
 

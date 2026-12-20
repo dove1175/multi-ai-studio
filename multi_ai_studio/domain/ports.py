@@ -1,6 +1,7 @@
 """Contracts for replacing AI and persistence without changing the service."""
 
 from typing import Protocol
+from multi_ai_studio.domain.court import CourtConfig
 
 from multi_ai_studio.domain.models import (
     Conversation,
@@ -24,6 +25,13 @@ class AIProvider(Protocol):
 
 
 class ConversationRepository(Protocol):
+    def get_court(self, conversation_id: str) -> CourtConfig:
+        ...
+
+    def save_court(self, conversation_id: str, config: CourtConfig) -> CourtConfig:
+        """Replace court configuration only if config.version matches storage."""
+        ...
+
     def check_connection(self) -> None:
         ...
 

@@ -5,6 +5,7 @@ export interface Message {
   role: string;
   content: string;
   agent_id: string | null;
+  office_name?: string | null;
   provider_id: string | null;
   model_name: string | null;
   created_at: string;

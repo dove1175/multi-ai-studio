@@ -63,6 +63,7 @@ class MessageResponse(PublicModel):
     completion_tokens: int | None
     reasoning_tokens: int | None
     is_truncated: bool
+    office_name: str | None = None
 
 
 class ConversationResponse(PublicModel):

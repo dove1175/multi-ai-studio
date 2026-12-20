@@ -8,8 +8,8 @@ export function formatTime(value: string): string {
 
 export function MessageCard({ message }: { message: Message }) {
   const user = message.role === 'user';
-  const name = user ? '사용자' : message.agent_id === 'planner' ? 'Planner'
-    : message.agent_id === 'reviewer' ? 'Reviewer' : message.agent_id || 'AI';
+  const name = user ? '사용자' : message.office_name || (message.agent_id === 'planner' ? 'Planner'
+    : message.agent_id === 'reviewer' ? 'Reviewer' : message.agent_id || 'AI');
   const tokenValue = (value: number | null) => value === null ? '미제공' : value.toLocaleString('ko-KR');
   return (
     <article className={`message-card ${user ? 'user-message' : 'assistant-message'}`} aria-label={`${name} 메시지`}>

@@ -62,17 +62,19 @@ def build_repository(settings: Settings) -> ConversationRepository:
 def build_service(
     settings: Settings | None = None, *, repository: ConversationRepository | None = None,
     chatgpt_sessions: ChatGPTSessions | None = None,
+    provider_ids: tuple[str, ...] | None = None,
 ) -> ConversationService:
     settings = settings if settings is not None else Settings.from_env()
     registry = ProviderRegistry()
     registry.register(MockProvider())
+    required_provider_ids = settings.required_provider_ids if provider_ids is None else provider_ids
     # Validate every selection before creating any external adapter.
     if any(
         provider_id not in ("mock", "gemini", "groq", "chatgpt", "timely", "timely_claude", "timely_gemini", "timely_solar")
-        for provider_id in settings.required_provider_ids
+        for provider_id in required_provider_ids
     ):
         raise ProviderNotFoundError("설정된 Provider가 등록되어 있지 않습니다.")
-    for provider_id in settings.required_provider_ids:
+    for provider_id in required_provider_ids:
         if provider_id == "gemini":
             registry.register(
                 GeminiProvider(

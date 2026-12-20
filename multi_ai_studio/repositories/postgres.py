@@ -1,11 +1,14 @@
 """PostgreSQL persistence with atomic turns and version-checked concurrency."""
 
 from contextlib import contextmanager
+from dataclasses import asdict, replace
 from importlib.resources import files
 
 import psycopg
 from psycopg import sql
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from multi_ai_studio.domain.court import Appointment, CourtConfig, default_court
 
 from multi_ai_studio.database.config import PostgresSettings
 from multi_ai_studio.domain.exceptions import (
@@ -54,13 +57,54 @@ class PostgresConversationRepository:
             # Serialize additive initialization only; AI requests never hold this lock.
             connection.execute("SELECT pg_advisory_xact_lock(732482001)")
             connection.execute(sql.SQL(script).format(schema=self._schema), prepare=False)
+            migration = files("multi_ai_studio.repositories").joinpath("sql/002_court.sql").read_text(encoding="utf-8")
+            connection.execute(sql.SQL(migration).format(schema=self._schema), prepare=False)
             version = connection.execute(
                 sql.SQL("SELECT max(version) AS version FROM {}.schema_migrations").format(
                     self._schema
                 )
             ).fetchone()["version"]
-            if version != 1:
+            if version != 2:
                 raise StorageTransactionError("지원하지 않는 DB 스키마 버전입니다.")
+
+    def get_court(self, conversation_id: str) -> CourtConfig:
+        with self._transaction() as connection:
+            header = connection.execute(sql.SQL(
+                "SELECT conversation_id FROM {}.conversations WHERE conversation_id = %s FOR SHARE"
+            ).format(self._schema), (conversation_id,)).fetchone()
+            if header is None:
+                raise ConversationNotFoundError("Conversation does not exist.")
+            row = connection.execute(sql.SQL(
+                "SELECT version, config FROM {}.court_configs WHERE conversation_id = %s"
+            ).format(self._schema), (conversation_id,)).fetchone()
+            if row is None:
+                return default_court()
+            try:
+                return CourtConfig(tuple(Appointment(**item) for item in row["config"]["appointments"]),
+                                   tuple(row["config"]["execution_order"]), row["version"])
+            except (KeyError, TypeError, ValueError):
+                raise StorageTransactionError("저장된 관직 설정을 읽을 수 없습니다.") from None
+
+    def save_court(self, conversation_id: str, config: CourtConfig) -> CourtConfig:
+        with self._transaction() as connection:
+            header = connection.execute(sql.SQL(
+                "SELECT conversation_id FROM {}.conversations WHERE conversation_id = %s FOR UPDATE"
+            ).format(self._schema), (conversation_id,)).fetchone()
+            if header is None:
+                raise ConversationNotFoundError("Conversation does not exist.")
+            current = connection.execute(sql.SQL(
+                "SELECT version FROM {}.court_configs WHERE conversation_id = %s"
+            ).format(self._schema), (conversation_id,)).fetchone()
+            if (current["version"] if current else 0) != config.version:
+                raise ConversationConflictError("Court configuration changed; reload before retrying.")
+            saved = replace(config, version=config.version + 1)
+            data = asdict(saved)
+            del data["version"]
+            connection.execute(sql.SQL(
+                "INSERT INTO {}.court_configs (conversation_id, version, config) VALUES (%s, %s, %s) "
+                "ON CONFLICT (conversation_id) DO UPDATE SET version = EXCLUDED.version, config = EXCLUDED.config"
+            ).format(self._schema), (conversation_id, saved.version, Jsonb(data)))
+            return saved
 
     def check_connection(self) -> None:
         with self._transaction() as connection:
@@ -144,15 +188,15 @@ class PostgresConversationRepository:
                 "INSERT INTO {}.messages "
                 "(conversation_id, message_id, ordinal, turn_version, role, content, "
                 "agent_id, provider_id, model_name, finish_reason, output_token_limit, "
-                "prompt_tokens, completion_tokens, reasoning_tokens, created_at) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                "prompt_tokens, completion_tokens, reasoning_tokens, created_at, office_name) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
             ).format(self._schema)
             rows = [
                 (conversation_id, message.message_id, ordinal + index, expected_version + 1,
                  message.role.value, message.content, message.agent_id, message.provider_id,
                  message.model_name, message.finish_reason, message.output_token_limit,
                  message.prompt_tokens, message.completion_tokens, message.reasoning_tokens,
-                 message.created_at)
+                 message.created_at, message.office_name)
                 for index, message in enumerate(messages, start=1)
             ]
             with connection.cursor() as cursor:
@@ -174,7 +218,7 @@ class PostgresConversationRepository:
             sql.SQL(
                 "SELECT message_id, role, content, agent_id, provider_id, model_name, "
                 "finish_reason, output_token_limit, prompt_tokens, completion_tokens, "
-                "reasoning_tokens, created_at FROM {}.messages "
+                "reasoning_tokens, created_at, office_name FROM {}.messages "
                 "WHERE conversation_id = %s ORDER BY ordinal"
             ).format(self._schema), (header["conversation_id"],),
         ).fetchall()
@@ -187,6 +231,7 @@ class PostgresConversationRepository:
                     output_token_limit=row["output_token_limit"], prompt_tokens=row["prompt_tokens"],
                     completion_tokens=row["completion_tokens"], reasoning_tokens=row["reasoning_tokens"],
                     created_at=row["created_at"],
+                    office_name=row["office_name"],
                 )
                 for row in rows
             )

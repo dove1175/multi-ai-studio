@@ -25,7 +25,7 @@ def _print_message(message: Message) -> None:
         print(f"{message.role.value}: {message.content}")
         return
     print(
-        f"{message.agent_id} [provider={message.provider_id} "
+        f"{message.office_name or message.agent_id} [provider={message.provider_id} "
         f"model={message.model_name or 'unknown'}]: {message.content}"
     )
     details = (

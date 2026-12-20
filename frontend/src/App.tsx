@@ -3,6 +3,7 @@ import { api, describeError, isAborted } from './api';
 import { MessageCard, formatTime } from './components/MessageCard';
 import { ChatGPTConnectionPanel } from './components/ChatGPTConnectionPanel';
 import { TimelyModelPanel } from './components/TimelyModelPanel';
+import { CourtPanel } from './components/CourtPanel';
 import { useTimelyCatalog } from './hooks/useTimelyCatalog';
 import { PROVIDERS, type Conversation, type ConversationSummary, type Health, type Message, type Provider, type ChatGPTCapabilities } from './types';
 
@@ -33,6 +34,8 @@ export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [healthError, setHealthError] = useState(false);
   const [prompt, setPrompt] = useState('');
+  const [courtMode, setCourtMode] = useState(false);
+  const [courtBusy, setCourtBusy] = useState(false);
   // Explicit choices override server defaults. A fresh page always starts with Mock.
   const [planner, setPlanner] = useState<Provider>('mock');
   const [reviewer, setReviewer] = useState<Provider>('mock');
@@ -117,7 +120,7 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const lock = useRef(false);
   const listRequest = useRef(0);
-  const busy = pending !== null || loadingConversation;
+  const busy = pending !== null || loadingConversation || courtBusy;
 
   async function refreshList(offset = 0, signal?: AbortSignal) {
     const requestId = ++listRequest.current;
@@ -291,6 +294,20 @@ export default function App() {
 
         <main className="main-panel">
           <ChatGPTConnectionPanel onChange={onChatGPTChange} disabled={busy} refreshVersion={authRefresh} />
+          <label className="checkbox-label"><input type="checkbox" checked={courtMode} disabled={busy}
+            onChange={(event) => setCourtMode(event.target.checked)} />조선 관직 협업 사용</label>
+          {courtMode && !conversation && <p className="muted">대화방을 만들거나 선택하면 관직 설정을 복원합니다.</p>}
+          {courtMode && conversation && <CourtPanel key={conversation.conversation_id}
+            conversationId={conversation.conversation_id} disabled={busy} chatgpt={chatgpt} onBusy={setCourtBusy}
+            onComplete={async (result, question) => {
+              setConversation({ ...conversation, version: result.version,
+                messages: [...conversation.messages, localQuestion(question), ...result.messages] });
+              setNotice(result.warnings.join(' ') || null);
+              try { setConversation(await api.get(conversation.conversation_id)); }
+              catch { setNotice('답변은 저장되었습니다. 기록 새로고침으로 확인하세요.'); }
+              await refreshList();
+            }} />}
+          {!courtMode && <>
           <section className="agent-settings" aria-labelledby="agent-title">
             <div><h2 id="agent-title">협업 모델</h2><p className="muted">Planner의 계획과 대화 문맥을 Reviewer가 이어받습니다.</p></div>
             <div className="model-selectors">
@@ -382,7 +399,7 @@ export default function App() {
             <TimelyModelPanel name="Solar" catalog={schoolSolar} disabled={busy} />
             <p className="setting-note">기본값은 Mock입니다. 선택한 모델은 다음 질문부터 적용됩니다. 직접 연결 Gemini·GPT-OSS와 학교 Timely의 키는 백엔드 설정을 사용합니다.</p>
           </section>
-
+          </>}
           <section className="conversation-panel" aria-labelledby="conversation-title" aria-busy={busy}>
             <div className="conversation-heading">
               <div>
@@ -403,12 +420,14 @@ export default function App() {
               <h3>두 모델과 함께 계획하고 검토하기</h3>
               <p>새 대화방을 만들거나 왼쪽 목록에서 기존 대화를 선택하세요.<br />Mock으로 API 키 없이 전체 흐름을 확인할 수 있습니다.</p>
             </div>}
-            {conversation && !conversation.messages.length && <p className="empty-state">첫 질문을 입력하면 Planner와 Reviewer가 순서대로 답합니다.</p>}
+            {conversation && !conversation.messages.length && <p className="empty-state">{courtMode
+              ? '국왕의 질문을 입력하면 선택한 신하만 지정한 순서대로 답합니다.'
+              : '첫 질문을 입력하면 Planner와 Reviewer가 순서대로 답합니다.'}</p>}
             <div className="messages" aria-label="질문과 AI 답변">
               {conversation?.messages.map((message) => <MessageCard key={message.message_id} message={message} />)}
             </div>
             {pending === 'send' && <p className="loading-state" role="status">Planner → Reviewer 협업 실행 중… 응답을 기다려 주세요.</p>}
-            <form className="composer" onSubmit={(event) => void sendQuestion(event)}>
+            {!courtMode && <form className="composer" onSubmit={(event) => void sendQuestion(event)}>
               <label htmlFor="prompt">질문</label>
               <textarea id="prompt" value={prompt} maxLength={16000} rows={4} disabled={!conversation || busy}
                 onChange={(event) => setPrompt(event.target.value)}
@@ -420,7 +439,7 @@ export default function App() {
                   {pending === 'send' ? '답변 생성 중…' : '협업 실행'}
                 </button>
               </div>
-            </form>
+            </form>}
           </section>
         </main>
       </div>

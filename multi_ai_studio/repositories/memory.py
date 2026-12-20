@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from threading import RLock
+from multi_ai_studio.domain.court import CourtConfig, default_court
 
 from multi_ai_studio.domain.exceptions import (
     ConversationConflictError,
@@ -14,6 +15,21 @@ class InMemoryConversationRepository:
     def __init__(self) -> None:
         self._conversations: dict[str, Conversation] = {}
         self._lock = RLock()
+        self._courts: dict[str, CourtConfig] = {}
+
+    def get_court(self, conversation_id: str) -> CourtConfig:
+        with self._lock:
+            self.get(conversation_id)
+            return self._courts.get(conversation_id, default_court())
+
+    def save_court(self, conversation_id: str, config: CourtConfig) -> CourtConfig:
+        with self._lock:
+            current = self.get_court(conversation_id)
+            if current.version != config.version:
+                raise ConversationConflictError("Court configuration changed; reload before retrying.")
+            saved = replace(config, version=current.version + 1)
+            self._courts[conversation_id] = saved
+            return saved
 
     def check_connection(self) -> None:
         return None

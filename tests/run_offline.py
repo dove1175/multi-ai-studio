@@ -32,6 +32,7 @@ def guard_secrets(event, args):
 if __name__ == "__main__":
     os.environ["STUDIO_RUN_POSTGRES_TESTS"] = "0"
     os.environ["STUDIO_RUN_COMPOSE_TESTS"] = "0"
+    os.environ.pop("STUDIO_COURT_TEST_PORT", None)
     sys.addaudithook(guard_secrets)
     with (patch("dotenv.dotenv_values", side_effect=isolated_values),
           patch("httpx.HTTPTransport.handle_request",
