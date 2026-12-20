@@ -129,3 +129,31 @@ select { width: 100%; min-width: 0; border: 1px solid #cbd6e5; border-radius: 6p
   .conversation-panel { padding: 16px; }
   h1 { font-size: 1.35rem; }
 }
+
+/* Palace tycoon shell: readable application controls, original pixel artwork. */
+:root { color: #34463f; background: #d7d5bb; --court-ink: #304c47; }
+body { background-color: #d7d5bb; background-image: linear-gradient(90deg, #c8ccb166 1px, transparent 1px), linear-gradient(#c8ccb166 1px, transparent 1px); background-size: 16px 16px; }
+.studio .app-header { border-bottom: 2px solid #65765f; padding-bottom: 16px; margin-bottom: 22px; }
+.studio .eyebrow { color: #7c684a; font-family: Consolas, monospace; }
+.studio h1, .studio h2, .studio h3 { color: #304c47; }
+.studio .palace-topbar h2 { color: #f0e6c7; }
+.studio button, .studio select, .studio textarea, .studio details, .studio .message-card, .studio .notice,
+.studio .error-panel, .studio .loading-state, .studio .plan-confirmation { border-radius: 0; }
+.studio .sidebar, .studio .agent-settings, .studio .conversation-panel, .studio .chatgpt-panel {
+  border: 1px solid #a6ab8c; border-radius: 0; background: #f4efdb; box-shadow: 3px 3px 0 #7c806926;
+}
+.studio .primary { background: #3f6557; color: #fff5d9; border: 1px solid #2c4c42; box-shadow: inset 0 -3px 0 #2c4c42; }
+.studio .secondary { background: #e9e2c7; color: #3b554a; border-color: #a7ac8e; }
+.studio .text-button, .studio a { color: #3b6557; }
+.studio .muted, .studio .setting-note, .studio .sidebar-note, .studio .room span, .studio .section-title span { color: #656d5c; }
+.studio .room { background: #ede7d1; border-color: #d5d0b6; color: #3e5548; }
+.studio .room.active { background: #dce3c6; border-color: #658064; box-shadow: inset 3px 0 0 #42634f; }
+.studio select, .studio textarea { background: #fffcf0; border-color: #b9b99b; color: #344b43; }
+.studio .user-message { background: #e9e5ce; border-color: #cbc4a3; }
+.studio .assistant-message { background: #fffcf0; border-color: #d7d1b6; }
+.studio .message-header strong { color: #3d6553; }
+.studio .model-attribution span, .studio .markdown pre, .studio .markdown :not(pre) > code { background: #e9e8d8; border-radius: 0; }
+.studio .court-settings fieldset, .studio .conversation-heading, .studio .composer, .studio .chatgpt-models { border-color: #c7c8ac; }
+.studio .court-settings details { border-bottom: 1px solid #d4d1b7; padding: 10px 0; }
+.studio .court-settings details summary { line-height: 1.9; }
+.studio .connection-dot { border-radius: 0; width: 8px; height: 8px; }

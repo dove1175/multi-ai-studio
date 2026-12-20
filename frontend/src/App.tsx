@@ -4,6 +4,8 @@ import { MessageCard, formatTime } from './components/MessageCard';
 import { ChatGPTConnectionPanel } from './components/ChatGPTConnectionPanel';
 import { TimelyModelPanel } from './components/TimelyModelPanel';
 import { CourtPanel } from './components/CourtPanel';
+import { PalaceScene } from './components/PalaceScene';
+import { PixelCharacter } from './components/PixelCharacter';
 import { useTimelyCatalog } from './hooks/useTimelyCatalog';
 import { PROVIDERS, type Conversation, type ConversationSummary, type Health, type Message, type Provider, type ChatGPTCapabilities } from './types';
 
@@ -263,6 +265,7 @@ export default function App() {
             : healthError ? '백엔드 연결 확인 필요' : '백엔드 확인 중…'}
         </div>
       </header>
+      <PalaceScene />
       <div className="workspace">
         <aside className="sidebar" aria-label="대화방">
           <div className="section-title"><h2>대화방</h2><span>{rooms.length}개 불러옴</span></div>
@@ -416,12 +419,12 @@ export default function App() {
             {notice && <p className="notice" role="status">{notice}</p>}
             {loadingConversation && <p className="loading-state" role="status">대화 기록 불러오는 중…</p>}
             {!conversation && !loadingConversation && <div className="empty-state">
-              <div className="empty-mark" aria-hidden="true">AI</div>
+              <div className="empty-mark" aria-hidden="true"><PixelCharacter id="king" scale={1} decorative /></div>
               <h3>두 모델과 함께 계획하고 검토하기</h3>
               <p>새 대화방을 만들거나 왼쪽 목록에서 기존 대화를 선택하세요.<br />Mock으로 API 키 없이 전체 흐름을 확인할 수 있습니다.</p>
             </div>}
             {conversation && !conversation.messages.length && <p className="empty-state">{courtMode
-              ? '국왕의 질문을 입력하면 선택한 신하만 지정한 순서대로 답합니다.'
+              ? '왕의 질문을 입력하면 선택한 신하만 지정한 순서대로 답합니다.'
               : '첫 질문을 입력하면 Planner와 Reviewer가 순서대로 답합니다.'}</p>}
             <div className="messages" aria-label="질문과 AI 답변">
               {conversation?.messages.map((message) => <MessageCard key={message.message_id} message={message} />)}

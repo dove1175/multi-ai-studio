@@ -1,0 +1,40 @@
+.pixel-character { display: block; flex: none; image-rendering: pixelated; shape-rendering: crispEdges; }
+.palace-panel { border: 2px solid #4d5d53; background: #eee5cb; box-shadow: 4px 4px 0 #7c80694d; margin-bottom: 26px; }
+.palace-topbar { display: flex; align-items: center; gap: 24px; padding: 16px 22px; border-bottom: 2px solid #4d5d53; background: #304c47; color: #f0e6c7; }
+.palace-topbar h2 { font-family: "Malgun Gothic", sans-serif; font-size: 1.25rem; margin: 0; letter-spacing: .06em; }
+.palace-kicker { display: block; margin: 0 0 4px; font: 10px/1.5 Consolas, monospace; letter-spacing: .15em; color: #9e8553; }
+.palace-topbar .palace-kicker { color: #c8b882; }
+.palace-caption { flex: 1; font-size: .8rem; color: #d8d6b9; margin: 0; }
+.palace-zoom { display: flex; gap: 4px; }
+.palace-zoom button { min-width: 42px; padding: 6px 10px; border: 1px solid #8e9b7d; border-radius: 0; color: #eee5cb; background: #3c5850; font: 12px Consolas, monospace; }
+.palace-zoom button[aria-pressed="true"] { background: #e1c183; color: #304c47; border-color: #e1c183; }
+.palace-viewport { overflow: auto; background: #8d9e75; border-bottom: 2px solid #4d5d53; scrollbar-color: #5d7562 #c7c5a5; }
+.palace-viewport:focus-visible { outline: 3px solid #9e5a33; outline-offset: 3px; }
+.palace-art { display: block; margin-inline: auto; width: 1152px; height: 480px; max-width: none; image-rendering: pixelated; shape-rendering: crispEdges; }
+.palace-viewport[data-zoom="1"] .palace-art { width: 576px; height: 240px; }
+.palace-viewport[data-zoom="2"] .palace-art { width: 1152px; height: 480px; }
+.palace-bottom { display: grid; grid-template-columns: 250px minmax(0, 1fr); padding: 18px 20px 12px; gap: 20px; }
+.palace-inspector { display: flex; gap: 12px; align-items: center; }
+.palace-inspector h3 { margin: 0 0 2px; font-size: 1.15rem; color: #304c47; }
+.palace-inspector p { margin: 0 0 5px; font-size: .78rem; color: #485c52; }
+.palace-inspector small { display: block; font-size: .7rem; color: #6b6856; }
+.palace-roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); gap: 5px; }
+.palace-roster button { display: grid; justify-items: center; align-content: center; gap: 4px; padding: 6px 3px; border: 1px solid #c1b798; border-radius: 0; background: #e5dcc1; color: #4d594b; }
+.palace-roster button span { font-size: .65rem; white-space: nowrap; }
+.palace-roster button[aria-pressed="true"] { background: #fff4d7; border-color: #8b5542; box-shadow: inset 0 -3px 0 #9d6651; }
+.palace-footnote { margin: 0; padding: 0 22px 14px; font-size: .7rem; color: #6e6c57; }
+.court-portrait { display: inline-flex; vertical-align: middle; margin-right: 12px; padding: 4px 7px; background: #e4dfc5; border: 1px solid #ccc4a5; }
+@media (max-width: 1250px) { .palace-viewport[data-zoom="auto"] .palace-art { width: 576px; height: 240px; } }
+@media (max-width: 900px) {
+  .palace-bottom { grid-template-columns: 210px minmax(0, 1fr); gap: 12px; padding: 14px; }
+  .palace-caption { display: none; }
+  .palace-topbar { justify-content: space-between; padding: 14px; }
+}
+@media (max-width: 640px) {
+  .palace-bottom { grid-template-columns: 1fr; }
+  .palace-roster { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .palace-footnote { padding-inline: 14px; }
+  .palace-topbar { gap: 8px; }
+  .palace-topbar h2 { font-size: 1.05rem; }
+  .palace-zoom button { min-width: 32px; padding: 5px; }
+}

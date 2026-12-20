@@ -1,3 +1,4 @@
+import { PixelCharacter } from './PixelCharacter';
 import { useEffect, useRef, useState } from 'react';
 import { describeError, isAborted, request } from '../api';
 import { PROVIDERS, type ChatGPTCapabilities, type Provider, type TurnResponse } from '../types';
@@ -67,14 +68,14 @@ export function CourtPanel({ conversationId, disabled, chatgpt, onBusy, onComple
 
   return <section className="agent-settings court-settings" aria-label="조선 관직 협업">
     <h2>조선 관직 협업</h2>
-    <p>국왕: 사용자 · 최종 의사결정. 사관도 선택할 때만 실행하며 자동 요약은 하지 않습니다.</p>
+    <p>왕: 사용자 · 최종 의사결정. 사관도 선택할 때만 실행하며 자동 요약은 하지 않습니다.</p>
     {error && <p role="alert" className="inline-error">{error} 설정 충돌 시 관직 화면을 다시 열어 복원하세요. 자동 재시도는 하지 않습니다.</p>}
     {!court && !error && <p role="status">관직 설정 불러오는 중…</p>}
     {court && <>
       <fieldset disabled={disabled}>
         <legend>관직 임명 및 역할 프롬프트</legend>
         {court.appointments.map((item) => <details key={item.office_id}>
-          <summary>{name(item.office_id)} · {offices.find((office) => office.office_id === item.office_id)?.role} · {item.provider_id} / {item.model_name || '미선택'}</summary>
+          <summary><span className="court-portrait"><PixelCharacter id={item.office_id} scale={1} decorative /></span>{name(item.office_id)} · {offices.find((office) => office.office_id === item.office_id)?.role} · {item.provider_id} / {item.model_name || '미선택'}</summary>
           <label>{name(item.office_id)} Provider
             <select value={item.provider_id} onChange={(event) => {
               const provider = event.target.value as Provider;
@@ -142,7 +143,7 @@ export function CourtPanel({ conversationId, disabled, chatgpt, onBusy, onComple
           setPrompt(''); await onComplete(result, question);
         });
       }}>
-        <label>국왕의 질문<textarea value={prompt} maxLength={16000} rows={4} disabled={disabled}
+        <label>왕의 질문<textarea value={prompt} maxLength={16000} rows={4} disabled={disabled}
           onChange={(event) => setPrompt(event.target.value)} /></label>
         <button className="primary" disabled={disabled || !valid || !planReady || !prompt.trim() || !chatgptValid}>관직 회의 실행</button>
       </form>

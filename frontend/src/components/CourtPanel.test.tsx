@@ -53,14 +53,14 @@ it('설정과 호출 계획을 복원하지만 AI와 원격 목록을 자동 호
   await openPanel();
   expect(screen.getByLabelText('영의정', { selector: 'input' })).toBeChecked();
   expect(screen.getByLabelText('사관', { selector: 'input' })).not.toBeChecked();
-  expect(screen.getByText(/국왕: 사용자/)).toBeInTheDocument();
+  expect(screen.getByText(/왕: 사용자/)).toBeInTheDocument();
   expect(calls).toHaveLength(3);
   expect(calls.every((call) => call.method === 'GET' && !call.path.includes('/providers/'))).toBe(true);
 });
 
 it('참여자와 순서를 바꾸면 저장 전 실행을 차단하고 저장 버전으로만 실행한다', async () => {
   const user = await openPanel();
-  await user.type(screen.getByLabelText('국왕의 질문'), '개발 계획');
+  await user.type(screen.getByLabelText('왕의 질문'), '개발 계획');
   await user.click(screen.getByLabelText('좌의정', { selector: 'input' }));
   await user.click(screen.getByLabelText('공조판서', { selector: 'input' }));
   await user.click(screen.getByRole('button', { name: '공조판서 앞으로' }));
@@ -107,11 +107,11 @@ it('참여자가 없으면 저장과 실행을 차단한다', async () => {
 it('설정 충돌을 표시하고 자동 재시도하지 않는다', async () => {
   const user = await openPanel();
   failMeeting = true;
-  await user.type(screen.getByLabelText('국왕의 질문'), '질문');
+  await user.type(screen.getByLabelText('왕의 질문'), '질문');
   await user.click(screen.getByRole('button', { name: '관직 회의 실행' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('설정 충돌');
   expect(calls.filter((call) => call.path.endsWith('/meetings'))).toHaveLength(1);
-  expect(screen.getByLabelText('국왕의 질문')).toHaveValue('질문');
+  expect(screen.getByLabelText('왕의 질문')).toHaveValue('질문');
 });
 
 it('과거 답변은 현재 임명과 무관하게 당시 관직과 실제 출처를 표시한다', () => {
