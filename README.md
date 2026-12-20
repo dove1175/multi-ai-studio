@@ -9,7 +9,7 @@
 - React + Vite + TypeScript UI로 대화방·이력·질문·에이전트별 모델 선택을 제공합니다.
 - 기본 에이전트는 `planner`와 `reviewer`이며, 뒤에서 실행되는 에이전트는 앞선 응답을 문맥으로 받습니다.
 - `STUDIO_STORAGE=memory|postgres`로 저장소를 선택하고, 저장된 대화 ID로 이어가거나 기록만 조회할 수 있습니다.
-- Mock, Gemini, Groq, 공식 ChatGPT 구독 OAuth와 가천대 Timely 학교 계정 Provider를 제공합니다. Gemini/Groq는 무료 등급 지원을 확인한 `gemini-3.1-flash-lite`와 `openai/gpt-oss-120b`만 허용하며, ChatGPT/Timely는 각 계정의 공식 모델 목록에서 직접 선택합니다.
+- Mock, Gemini, Groq, 공식 ChatGPT 구독 OAuth와 가천대 Timely 학교 GPT·Claude Provider를 제공합니다. Gemini/Groq는 무료 등급 지원을 확인한 `gemini-3.1-flash-lite`와 `openai/gpt-oss-120b`만 허용하며, ChatGPT/Timely는 각 계정의 공식 모델 목록에서 직접 선택합니다.
 - Planner와 Reviewer의 Provider를 각각 지정할 수 있으며, 응답마다 실제 Provider와 모델 정보를 출력·저장합니다.
 - HTTP 호출에는 `httpx`, 설정 파일 읽기에는 `python-dotenv`를 사용하며 테스트 도구는 기존 `unittest`를 유지합니다.
 - Nginx 웹·FastAPI·PostgreSQL 16의 Docker Compose 3-Tier 환경과 대화 기록 영구 저장을 제공합니다. 호스트 개발의 기존 메모리 모드도 유지합니다.
@@ -54,6 +54,36 @@ Compose는 `TIMELY_API_KEY`, `TIMELY_MODEL`, `TIMELY_TIMEOUT_SECONDS`를 **backe
 인증/권한 실패(401·403)는 안전한 502, 호출 한도(429)는 429, 클라이언트 타임아웃 및 원격 408·504는 504, 연결 실패·기타 HTTP 오류(크레딧 부족 402 포함)·잘못되거나 미완료된 응답은 502로 변환합니다. 키 누락은 503입니다. 원격 오류 본문과 인증 헤더는 화면·로그에 출력하지 않습니다. 리다이렉트와 자동 재시도도 따르지 않습니다.
 
 근거: Timely 공식 [OpenAI SDK/Responses](https://timely-hub.github.io/timely-manual/api/integrations/openai-sdk/), [계정별 모델 목록](https://timely-hub.github.io/timely-manual/api/getting-started/models/), [지원 범위](https://timely-hub.github.io/timely-manual/api/reference/support/), [요금·크레딧](https://timely-hub.github.io/timely-manual/api/reference/pricing/). 실제 학교 키·목록·생성 호출은 자동 검증하지 않았으며 테스트 모델 ID는 모두 모의 값입니다.
+
+## 가천대 Timely 학교 Claude — 공식 Anthropic Messages API
+
+Claude는 Provider ID **`timely_claude`**로 GPT(`timely`)와 구분합니다. **동일한 `TIMELY_API_KEY`**를 재사용하며 별도 `ANTHROPIC_API_KEY`·OpenAI 키·OAuth 연결은 필요하지 않습니다. GPT의 Responses API 구현과 기존 Provider·DB·OAuth는 그대로 유지합니다.
+
+| 항목 | 설정/동작 |
+| --- | --- |
+| 공식 Base URL | `https://hello.timelyai.io/api/v2/chat/direct/anthropic` (끝에 `/v1` 없음) |
+| 인증 | 백엔드의 `TIMELY_API_KEY` → `x-api-key`, `anthropic-version: 2023-06-01` |
+| 모델 조회 | 백엔드 `GET /providers/timely_claude/models` → 공식 `GET /v1/models` |
+| 생성 | 공식 `POST /v1/messages`, `system`, 전체 필요한 `messages`, `stream=false` |
+| 모델 선택 | 기본값 없음. 공식 Claude 목록에서 직접 선택; 생성 직전 같은 키로 재검사 |
+| 출력 한도 | 필수 `max_tokens` → `TIMELY_CLAUDE_MAX_TOKENS=2048`, 앱 허용 범위 정수 1~65,536 |
+| CLI 설정 | `STUDIO_PROVIDER=timely_claude`, `TIMELY_CLAUDE_MODEL` 또는 에이전트별 모델 override |
+| 제한 시간 | GPT와 공유하는 `TIMELY_TIMEOUT_SECONDS=120` |
+
+1. Planner/Reviewer에서 **Timely · 가천대 학교 Claude**를 고릅니다.
+2. **Timely Claude 학교 모델 목록 조회**를 직접 누르고, 각 에이전트의 **Timely Claude 모델**을 선택합니다. 자동 조회·자동 선택·자동 생성은 없습니다.
+3. GPT와 Claude의 목록·조회 오류·선택은 분리됩니다. `GPT Planner + Claude Reviewer`, 반대 조합, 서로 다른 Claude 두 모델, 기존 Provider와의 혼합을 지원합니다. 새 대화의 기본값은 계속 Mock입니다.
+4. 질문을 입력하고 **협업 실행**을 누릅니다. 실패·빈 목록·미선택 상태에서는 생성이 차단됩니다. Claude 목록 재조회는 Claude 선택만 초기화합니다.
+
+모델 목록은 Anthropic `has_more`/`last_id`에 따라 페이지를 순차 조회합니다(최대 20페이지, 순환·비정상 페이지는 오류). 이는 실패 요청의 재시도가 아닙니다. 각 Claude 실행은 목록 조회 후 Messages 생성 **최대 1회**이며, 어떤 오류에도 재시도·다른 모델 전환·자동 이어 쓰기를 하지 않습니다.
+
+이전 자신의 답변은 assistant, 다른 에이전트의 답변은 출처를 붙인 user 문맥으로 전달합니다. 연속된 같은 역할은 합치고, 잘린 기록 창이 자신의 답변부터 시작하면 첫 항목은 user 문맥으로 보냅니다. 현재 Planner 응답과 후속 질문까지 보존합니다. 텍스트 협업만 구현하며 도구·MCP·이미지·thinking·캐싱 설정은 요청하지 않습니다. 응답의 thinking/redacted_thinking은 본문이나 DB에 노출하지 않고 텍스트 블록만 사용합니다.
+
+`end_turn`/`stop_sequence`의 텍스트는 정상 응답이며, `max_tokens`에 본문이 있으면 원본 종료 사유와 함께 저장하고 `is_truncated=true` 및 경고를 표시합니다. 빈 잘림 응답은 오류입니다. 거절·도구 사용·pause·잘못된 응답·다른 모델명은 턴 전체 미저장으로 처리합니다. 원본 `input_tokens`→`prompt_tokens`, `output_tokens`→`completion_tokens`를 저장하고 캐시 토큰을 임의 합산하지 않습니다. Anthropic의 `output_tokens`에는 thinking 사용량이 포함될 수 있으며 별도 추론 토큰 카운터를 가정하지 않아 `reasoning_tokens`는 `null`입니다. 없는 사용량도 `null`로 둡니다. 이 수치는 과금액 추정이 아닙니다.
+
+**학교 크레딧 차감 및 무료·무제한을 보장하지 않는 주의사항은 GPT와 동일합니다.** 401/403·429·타임아웃·기타 응답 오류는 위 GPT와 같은 안전한 오류 정책을 사용합니다. Claude용 모델·한도 설정도 Compose의 backend 런타임에만 추가하고 키는 frontend·postgres·빌드에 전달하지 않습니다. 실제 환경 파일이나 DB 볼륨을 변경하지 않습니다.
+
+근거: Timely 공식 [Anthropic SDK](https://timely-hub.github.io/timely-manual/api/integrations/anthropic-sdk/), Anthropic 공식 [모델 조회](https://platform.claude.com/docs/en/api/models/list)·[Messages](https://platform.claude.com/docs/en/api/messages/create). 실제 학교 Claude 모델 접근·생성은 자동 테스트하지 않았습니다.
 
 ## ChatGPT 구독 계정 연결 — 공식 OAuth
 
@@ -273,7 +303,7 @@ curl -fsS "$base/conversations?limit=20&offset=0"
 
 ### 요청별 Provider 선택
 
-질문 본문의 `provider`, `planner_provider`, `reviewer_provider`는 `mock|gemini|groq|chatgpt|timely` 중 하나입니다. 선택 우선순위는 **요청의 개별 Provider → 요청의 provider → 서버의 개별 환경 설정 → 서버의 STUDIO_PROVIDER**입니다. 요청 설정은 해당 실행에만 적용하며 서버 전역 설정이나 기존 메시지의 출처를 변경하지 않습니다.
+질문 본문의 `provider`, `planner_provider`, `reviewer_provider`는 `mock|gemini|groq|chatgpt|timely|timely_claude` 중 하나입니다. 선택 우선순위는 **요청의 개별 Provider → 요청의 provider → 서버의 개별 환경 설정 → 서버의 STUDIO_PROVIDER**입니다. 요청 설정은 해당 실행에만 적용하며 서버 전역 설정이나 기존 메시지의 출처를 변경하지 않습니다.
 
 ```json
 {
@@ -322,7 +352,7 @@ npm run dev
 
 [프런트엔드 열기](http://127.0.0.1:5173) → **새 대화방 만들기** → 질문 입력 → **협업 실행** 순서로 사용합니다. 두 모델의 기본값은 항상 Mock입니다. 기존 대화는 왼쪽 목록에서 선택하고 같은 대화에 질문을 계속 보낼 수 있습니다. 목록은 20개씩 추가 조회합니다. 선택한 대화 ID는 주소의 `?conversation=...`에 남아 페이지 새로고침 후 복원됩니다. PostgreSQL 모드는 백엔드 재시작 후에도 복원되며, 메모리 모드는 서버 종료 시 초기화됩니다.
 
-Planner와 Reviewer는 각각 Mock(`mock-v1`), Gemini(`gemini-3.1-flash-lite`), GPT-OSS(`openai/gpt-oss-120b`, Provider ID `groq`)를 선택할 수 있습니다. 선택은 다음 질문에 적용되며, 저장된 답변에는 서버가 반환한 실제 에이전트·Provider·모델명을 표시합니다. 실제 모델 선택 후 전송하면 해당 API를 호출하므로, API를 호출하지 않는 검증은 두 선택을 Mock으로 유지합니다. 프런트엔드 테스트의 Gemini·GPT-OSS 응답도 모의 응답입니다.
+Planner와 Reviewer는 각각 Mock(`mock-v1`), Gemini(`gemini-3.1-flash-lite`), GPT-OSS(`openai/gpt-oss-120b`, Provider ID `groq`), ChatGPT 구독, Timely 학교 GPT·Claude를 선택할 수 있습니다. 선택은 다음 질문에 적용되며, 저장된 답변에는 서버가 반환한 실제 에이전트·Provider·모델명을 표시합니다. 실제 모델 선택 후 전송하면 해당 API를 호출하므로, API를 호출하지 않는 검증은 두 선택을 Mock으로 유지합니다. 프런트엔드 테스트의 AI 응답은 모두 모의 응답입니다.
 
 화면은 로딩·요청 오류·토큰 한도에 따른 응답 잘림을 표시하고, 펼칠 수 있는 응답 메타데이터에서 종료 사유·토큰 한도·제공된 사용량을 확인할 수 있습니다. 미제공 사용량을 0으로 추정하지 않습니다. 전송 중에는 중복 실행을 막으며 자동 재요청·자동 이어 쓰기·유료 모델 전환은 없습니다. 오류 시 입력을 보존합니다. 전송 오류 뒤에는 **기록 새로고침**으로 저장 여부를 확인한 후 다시 실행하세요. 서버 저장 후 후속 조회만 실패한 경우에도 반환된 답변은 화면에 남습니다.
 
@@ -516,7 +546,7 @@ Windows 터미널이나 로그에서 한글이 깨지면 `python -X utf8 -m mult
 
 | 환경 변수 | 기본값 | 역할 |
 | --- | --- | --- |
-| `STUDIO_PROVIDER` | `mock` | 전역 기본값: `mock`, `gemini`, `groq`, `chatgpt`, `timely` |
+| `STUDIO_PROVIDER` | `mock` | 전역 기본값: `mock`, `gemini`, `groq`, `chatgpt`, `timely`, `timely_claude` |
 | `STUDIO_STORAGE` | `memory` | `memory` 또는 `postgres`. DB 접속은 기존 `.env.db` 사용 |
 | `STUDIO_API_PORT` | `8000` | 로컬 FastAPI 포트. 호스트는 127.0.0.1로 고정 |
 | `STUDIO_PLANNER_PROVIDER` | 미지정 | Planner Provider. 미지정·빈 값이면 전역 값 사용 |
@@ -533,6 +563,8 @@ Windows 터미널이나 로그에서 한글이 깨지면 `python -X utf8 -m mult
 | `TIMELY_API_KEY` | 빈 값 | 학교 Timely 키. 선택한 경우에만 필요, backend 전용 |
 | `TIMELY_MODEL` | 미지정 | CLI용 학교 계정 모델 ID. 공식 목록에서 직접 선택 |
 | `TIMELY_TIMEOUT_SECONDS` | `120` | Timely HTTP 네트워크 작업별 타임아웃(초), 유한한 양수 |
+| `TIMELY_CLAUDE_MODEL` | 미지정 | Claude 공식 목록의 모델 ID. GPT 기본 모델과 분리 |
+| `TIMELY_CLAUDE_MAX_TOKENS` | `2048` | Claude Messages 필수 출력 예산. 앱 범위 정수 1~65,536, 실제 모델별 허용량은 서버가 검증 |
 
 시작 시 프로젝트 루트의 `.env`를 자동으로 읽습니다. 우선순위는 **운영체제 환경 변수 → `.env` → 기본값**입니다. 상위 폴더의 다른 `.env`는 검색하지 않으며, 파일을 생성·수정하거나 `os.environ`에 값을 추가하지 않습니다. 값은 직접 읽으며 `${...}` 변수 확장은 하지 않습니다.
 
@@ -664,6 +696,28 @@ python -m tests.run_offline
 ```
 
 `tests/test_timely.py`는 공식 고정 경로·Bearer 인증·계정별 목록·빈 목록·목록 밖 모델 차단·Responses 본문·사용량·문맥 전달·학교 제공량 Registry 등록·두 모델 선택·원자 저장·인증/429/타임아웃/연결/응답 오류·비밀값 비노출·자동 재시도 금지를 모의 검증합니다. React 테스트도 수동 조회·에이전트별 선택·미선택 차단·오류 후 선택 초기화를 확인합니다. 실제 학교 API나 결제는 호출하지 않습니다.
+
+`tests/test_timely_claude.py`는 Anthropic 고정 경로·헤더·모델 페이지·필수 출력 예산·원본 종료 사유·thinking 비노출·사용량·잘림·GPT↔Claude 양방향 협업·후속 문맥·실패 시 턴 미저장을 MockTransport로 검증합니다. UI/API 테스트는 별도 목록·각 에이전트 모델 선택·가족 전환 시 잘못된 ID 전송 방지·오류 후 선택 초기화·토큰 표시를 포함합니다.
+
+### 사용자 실행: 실제 DB/Compose 통합 확인
+
+이번 작업에서는 **DB/Compose 재생성 및 통합 테스트를 실행하지 않습니다.** 사용자가 기존의 올바른 런타임 설정으로 서비스를 준비한 뒤 아래를 직접 실행하세요. 빌드 전용 더미 설정을 사용하지 마세요.
+
+```bash
+# 실제 PostgreSQL: 독점 생성한 임시 스키마만 생성/정리, 외부 AI는 모의 HTTP
+STUDIO_RUN_POSTGRES_TESTS=1 python -m unittest tests.test_timely_postgres -v
+
+# 이미 준비된 Nginx → API → DB: 실제 AI 조회·생성 없음
+STUDIO_RUN_COMPOSE_TESTS=1 python -m unittest tests.test_compose_integration -v
+```
+
+DB 테스트는 GPT+Claude 저장 후 새 앱·새 저장소에서 ID·시각·전체 메타데이터 복원, 역방향 협업 이어가기, Reviewer 실패 시 기존 턴 보존을 검사합니다. Compose 테스트는 기존 Mock 영구 저장 검사와 함께 새 모델 카탈로그 경로·Provider enum·Claude UI 번들을 확인합니다. **실제 키가 있을 수 있으므로 Compose 테스트는 Timely 모델 조회·생성 경로를 호출하지 않습니다.** 실제 학교 계정의 모델 접근·생성은 사용자의 별도 수동 확인 대상입니다.
+
+### OpenCode 안전 조회 권한
+
+`opencode.json`은 `pwd`와 지정된 `git status`, `git diff --stat`, `git ls-files` 변형만 **명령 전체 정확 일치**로 자동 허용합니다. 인자·리다이렉트 추가, 본문 diff, 실행·테스트·Docker·commit·push 등 다른 셸 명령은 계속 승인이 필요합니다. `git diff *` 같은 넓은 허용 규칙은 없습니다. `.env*` 읽기·편집 거부와 `.env.example` 예외 및 기존 모델/Provider 설정을 유지합니다.
+
+`tests/test_opencode_permissions.py`는 이 정적 규칙을 회귀 검사하며 OpenCode 셸 스캐너 자체를 검증하는 테스트는 아닙니다. 복합 명령은 추출된 각 명령을 따로 검사할 수 있습니다. 이전에 저장한 광범위한 **Allow always** 승인이나 전역/에이전트 규칙은 별도 영향을 줄 수 있으므로 함께 확인하세요. 설정은 저장 시 적용되며 필요하면 `/reload`로 다시 읽습니다. [OpenCode V2 권한 문서](https://opencode.ai/docs/permissions)
 
 ### 실제 환경 파일 없이 Docker 이미지만 재빌드
 

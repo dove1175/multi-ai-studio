@@ -13,7 +13,7 @@ def _allowed(metadata) -> bool:
     return metadata.cost is ProviderCost.FREE or (
         metadata.provider_id == "chatgpt" and metadata.cost is ProviderCost.CHATGPT_PLAN
     ) or (
-        metadata.provider_id == "timely" and metadata.cost is ProviderCost.SCHOOL_QUOTA
+        metadata.provider_id in ("timely", "timely_claude") and metadata.cost is ProviderCost.SCHOOL_QUOTA
     )
 
 

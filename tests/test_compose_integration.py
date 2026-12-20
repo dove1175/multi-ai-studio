@@ -94,6 +94,26 @@ class ComposeIntegrationTests(unittest.TestCase):
         self.assertEqual(status, 404)
         self.assertIn("error", json.loads(body))
 
+    def test_timely_gpt_and_claude_contracts_are_served_without_remote_ai_calls(self):
+        # Never call model catalogs or generation: the live backend may have real keys.
+        status, body, _ = self.request("/api/openapi.json")
+        self.assertEqual(status, 200)
+        schema = json.loads(body)
+        for provider in ("timely", "timely_claude"):
+            self.assertIn(f"/providers/{provider}/models", schema["paths"])
+        providers = schema["components"]["schemas"]["TurnRequest"]["properties"]["provider"]
+        self.assertIn("timely_claude", json.dumps(providers))
+        self.assertNotIn("timely_api_key", body.decode())
+        status, body, _ = self.request("/")
+        self.assertEqual(status, 200)
+        asset = re.search(rb'src="(/assets/[^\"]+\.js)"', body)
+        self.assertIsNotNone(asset)
+        status, script, _ = self.request(asset.group(1).decode())
+        self.assertEqual(status, 200)
+        self.assertIn(b"timely_claude", script)
+        self.assertIn(b"/providers/timely_claude/models", script)
+        self.assertNotIn(b"TIMELY_API_KEY", script)
+
     def test_foreign_origin_host_and_hidden_files_are_rejected(self):
         self.assertEqual(self.request("/api/conversations", method="POST", body={},
                                       headers={"Origin": "https://example.com"})[0], 403)

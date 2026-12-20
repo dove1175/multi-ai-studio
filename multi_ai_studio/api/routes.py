@@ -13,6 +13,7 @@ from multi_ai_studio.api.schemas import (
 )
 from multi_ai_studio.bootstrap import build_agents, build_service
 from multi_ai_studio.providers.timely import TimelyProvider
+from multi_ai_studio.providers.timely_claude import TimelyClaudeProvider
 
 router = APIRouter(responses={
     status: {"model": ErrorResponse} for status in (400, 403, 404, 409, 422, 429, 500, 502, 503, 504)
@@ -33,6 +34,18 @@ def timely_models(request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
     provider = TimelyProvider(settings.timely_api_key,
                               timeout_seconds=settings.timely_timeout_seconds)
+    return {"models": provider.list_models()}
+
+
+@router.get("/providers/timely_claude/models", response_model=TimelyModelCatalog, tags=["AI 실행"])
+def timely_claude_models(request: Request, response: Response):
+    settings = request.app.state.settings
+    if not settings.timely_api_key.strip():
+        raise ProviderConfigurationError()
+    response.headers["Cache-Control"] = "no-store"
+    provider = TimelyClaudeProvider(settings.timely_api_key,
+                                    timeout_seconds=settings.timely_timeout_seconds,
+                                    max_tokens=settings.timely_claude_max_tokens)
     return {"models": provider.list_models()}
 
 
@@ -82,8 +95,8 @@ def run_turn(conversation_id: UUID, payload: TurnRequest, request: Request):
         )
     except ValueError:
         raise ProviderConfigurationError() from None
-    if ((payload.planner_model is not None and planner not in ("chatgpt", "timely"))
-            or (payload.reviewer_model is not None and reviewer not in ("chatgpt", "timely"))):
+    if ((payload.planner_model is not None and planner not in ("chatgpt", "timely", "timely_claude"))
+            or (payload.reviewer_model is not None and reviewer not in ("chatgpt", "timely", "timely_claude"))):
         raise ValueError("Model overrides require ChatGPT or Timely.")
     if "chatgpt" in selected.required_provider_ids:
         account_id = request.app.state.chatgpt_sessions.authorize_browser(

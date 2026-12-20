@@ -16,6 +16,8 @@ BASE_URL = "https://hello.timelyai.io/api/v2/chat/direct/openai/v1"
 
 
 class TimelyProvider:
+    _base_url = BASE_URL
+
     def __init__(self, api_key: str, model: str | None = None, *,
                  timeout_seconds: float = 120.0,
                  transport: httpx.BaseTransport | None = None) -> None:
@@ -33,12 +35,15 @@ class TimelyProvider:
     def metadata(self) -> ProviderMetadata:
         return ProviderMetadata("timely", ProviderCost.SCHOOL_QUOTA, self._model)
 
+    def _headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self._api_key}"}
+
     def _request(self, method: str, path: str, payload: dict | None = None) -> dict:
         try:
             with httpx.Client(transport=self._transport, timeout=self._timeout,
                               follow_redirects=False, trust_env=False) as client:
-                response = client.request(method, BASE_URL + path,
-                                          headers={"Authorization": f"Bearer {self._api_key}"},
+                response = client.request(method, self._base_url + path,
+                                          headers=self._headers(),
                                           **({"json": payload} if payload is not None else {}))
         except httpx.TimeoutException:
             raise ProviderTimeoutError("Timely 요청 시간이 초과되었습니다.") from None
@@ -62,6 +67,10 @@ class TimelyProvider:
 
     def list_models(self) -> list[dict[str, str]]:
         data = self._request("GET", "/models")
+        return self._parse_models(data)
+
+    @staticmethod
+    def _parse_models(data: dict) -> list[dict[str, str]]:
         try:
             if not isinstance(data["data"], list):
                 raise ValueError
@@ -79,12 +88,16 @@ class TimelyProvider:
         except (ValueError, KeyError, TypeError):
             raise ProviderResponseError("Timely 모델 목록 형식이 올바르지 않습니다.") from None
 
-    def generate(self, request: GenerationRequest) -> GenerationResult:
+    def _selected_model(self, request: GenerationRequest) -> str:
         model = request.agent.model_name or self._model
         if not model:
             raise ProviderNotAllowedError("Timely 학교 계정 모델을 직접 선택하세요.")
         if model not in {item["id"] for item in self.list_models()}:
             raise ProviderNotAllowedError("학교 계정 모델 목록에 없는 Timely 모델입니다.")
+        return model
+
+    @staticmethod
+    def _messages(request: GenerationRequest) -> list[dict[str, str]]:
         messages = []
         for message in request.messages:
             if message.role is Role.SYSTEM:
@@ -100,6 +113,11 @@ class TimelyProvider:
             messages.append({"role": "assistant" if own else "user", "content": text})
         if not messages:
             raise ProviderResponseError("Timely 요청에 사용자 문맥이 필요합니다.")
+        return messages
+
+    def generate(self, request: GenerationRequest) -> GenerationResult:
+        model = self._selected_model(request)
+        messages = self._messages(request)
         data = self._request("POST", "/responses", {
             "model": model, "instructions": request.agent.system_prompt,
             "input": messages, "store": False, "stream": False,

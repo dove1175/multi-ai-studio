@@ -44,9 +44,10 @@ class ProviderOutputLimitError(ProviderResponseError):
         self.provider_id = provider_id
         self.finish_reason = finish_reason
         self.output_token_limit = output_token_limit
-        setting = (
-            "GROQ_MAX_COMPLETION_TOKENS" if provider_id == "groq" else "GEMINI_MAX_OUTPUT_TOKENS"
-        )
+        setting = {
+            "groq": "GROQ_MAX_COMPLETION_TOKENS",
+            "timely_claude": "TIMELY_CLAUDE_MAX_TOKENS",
+        }.get(provider_id, "GEMINI_MAX_OUTPUT_TOKENS")
         super().__init__(
             f"{provider_id} 토큰 한도로 응답 본문이 생성되지 않았습니다 "
             f"(finish_reason={finish_reason}, output_token_limit={output_token_limit}). "

@@ -48,6 +48,35 @@ export default function App() {
   const timelySelectionValid = !usesTimely || (!timelyLoading
     && (planner !== 'timely' || timelyModels.some((model) => model.id === plannerTimelyModel))
     && (reviewer !== 'timely' || timelyModels.some((model) => model.id === reviewerTimelyModel)));
+  const [claudeModels, setClaudeModels] = useState<{ id: string }[]>([]);
+  const [claudeLoading, setClaudeLoading] = useState(false);
+  const [claudeError, setClaudeError] = useState<string | null>(null);
+  const [plannerClaudeModel, setPlannerClaudeModel] = useState('');
+  const [reviewerClaudeModel, setReviewerClaudeModel] = useState('');
+  const claudeLock = useRef(false);
+  const usesClaude = planner === 'timely_claude' || reviewer === 'timely_claude';
+  const claudeSelectionValid = !usesClaude || (!claudeLoading
+    && (planner !== 'timely_claude' || claudeModels.some((model) => model.id === plannerClaudeModel))
+    && (reviewer !== 'timely_claude' || claudeModels.some((model) => model.id === reviewerClaudeModel)));
+
+  async function refreshClaudeModels() {
+    if (claudeLock.current) return;
+    claudeLock.current = true;
+    setClaudeLoading(true);
+    setClaudeError(null);
+    setClaudeModels([]);
+    setPlannerClaudeModel('');
+    setReviewerClaudeModel('');
+    try {
+      const catalog = await api.timelyClaudeModels();
+      setClaudeModels(catalog.models);
+    } catch (failure) {
+      setClaudeError(describeError(failure));
+    } finally {
+      setClaudeLoading(false);
+      claudeLock.current = false;
+    }
+  }
 
   async function refreshTimelyModels() {
     if (timelyLock.current) return;
@@ -171,7 +200,7 @@ export default function App() {
 
   async function sendQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (lock.current || !conversation || !prompt.trim() || !chatgptSelectionValid || !timelySelectionValid) return;
+    if (lock.current || !conversation || !prompt.trim() || !chatgptSelectionValid || !timelySelectionValid || !claudeSelectionValid) return;
     lock.current = true;
     setPending('send');
     setError(null);
@@ -186,6 +215,8 @@ export default function App() {
         ...(reviewer === 'chatgpt' ? { reviewer_model: reviewerModel } : {}),
         ...(planner === 'timely' ? { planner_model: plannerTimelyModel } : {}),
         ...(reviewer === 'timely' ? { reviewer_model: reviewerTimelyModel } : {}),
+        ...(planner === 'timely_claude' ? { planner_model: plannerClaudeModel } : {}),
+        ...(reviewer === 'timely_claude' ? { reviewer_model: reviewerClaudeModel } : {}),
         ...(usesChatGPT && chatgpt.accountId ? { chatgpt_account_id: chatgpt.accountId } : {}),
       });
       setPrompt('');
@@ -313,6 +344,31 @@ export default function App() {
               <p className="setting-note">학교 키에 연결된 스페이스·유저 크레딧이 차감됩니다. 사용 전 학교 관리자의 권한·한도 정책을 확인하세요. 무료·무제한을 보장하지 않습니다.
                 목록 조회는 생성을 실행하지 않으며 모델을 자동 선택하지 않습니다. API 키는 백엔드에서만 사용합니다.</p>
             </div>}
+            {usesClaude && <div className="chatgpt-models">
+              <button type="button" className="secondary" disabled={busy || claudeLoading}
+                onClick={() => void refreshClaudeModels()}>
+                {claudeLoading ? '학교 Claude 모델 조회 중…' : 'Timely Claude 학교 모델 목록 조회'}
+              </button>
+              {claudeError && <p className="inline-error" role="alert">{claudeError}</p>}
+              {!claudeLoading && !claudeError && claudeModels.length === 0
+                && <p className="muted">Claude 목록을 직접 조회해 주세요. 사용 가능한 모델이 없으면 학교 관리자에게 문의하세요.</p>}
+              {planner === 'timely_claude' && <label>Planner Timely Claude 모델
+                <select value={plannerClaudeModel} disabled={busy || claudeLoading}
+                  onChange={(event) => setPlannerClaudeModel(event.target.value)}>
+                  <option value="">학교 Claude 모델 목록에서 선택</option>
+                  {claudeModels.map((model) => <option key={model.id} value={model.id}>{model.id}</option>)}
+                </select>
+              </label>}
+              {reviewer === 'timely_claude' && <label>Reviewer Timely Claude 모델
+                <select value={reviewerClaudeModel} disabled={busy || claudeLoading}
+                  onChange={(event) => setReviewerClaudeModel(event.target.value)}>
+                  <option value="">학교 Claude 모델 목록에서 선택</option>
+                  {claudeModels.map((model) => <option key={model.id} value={model.id}>{model.id}</option>)}
+                </select>
+              </label>}
+              <p className="setting-note">GPT와 같은 학교 Timely 키를 백엔드에서만 사용합니다. 스페이스·유저 크레딧이 차감될 수 있으므로 학교 관리자의 권한·한도 정책을 확인하세요.
+                목록과 선택은 GPT와 분리되며 자동 생성·자동 재시도·자동 이어 쓰기는 하지 않습니다.</p>
+            </div>}
             <p className="setting-note">기본값은 Mock입니다. 선택한 모델은 다음 질문부터 적용됩니다. Gemini와 GPT-OSS의 키는 백엔드 설정을 사용합니다.</p>
           </section>
 
@@ -348,7 +404,7 @@ export default function App() {
                 placeholder="예: 클라우드 포트폴리오 구축 계획을 제안하고 검토해 줘" aria-describedby="prompt-help" />
               <div className="composer-footer">
                 <p id="prompt-help">{prompt.length.toLocaleString('ko-KR')} / 16,000자 · 현재 대화의 이전 문맥을 함께 전달합니다.</p>
-                <button className="primary" type="submit" disabled={!conversation || busy || !prompt.trim() || !chatgptSelectionValid || !timelySelectionValid}>
+                <button className="primary" type="submit" disabled={!conversation || busy || !prompt.trim() || !chatgptSelectionValid || !timelySelectionValid || !claudeSelectionValid}>
                   {pending === 'send' ? '답변 생성 중…' : '협업 실행'}
                 </button>
               </div>

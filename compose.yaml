@@ -64,6 +64,8 @@ services:
       TIMELY_API_KEY: ${TIMELY_API_KEY:-}
       TIMELY_MODEL: ${TIMELY_MODEL:-}
       TIMELY_TIMEOUT_SECONDS: ${TIMELY_TIMEOUT_SECONDS:-120}
+      TIMELY_CLAUDE_MODEL: ${TIMELY_CLAUDE_MODEL:-}
+      TIMELY_CLAUDE_MAX_TOKENS: ${TIMELY_CLAUDE_MAX_TOKENS:-2048}
     volumes:
       # Protected credentials and stable host identity belong to backend only.
       - chatgpt_auth:/var/lib/multi-ai-studio/chatgpt-auth

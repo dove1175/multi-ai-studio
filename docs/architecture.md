@@ -2,7 +2,7 @@
 
 ## 설계 목표
 
-핵심 서비스가 특정 웹 프레임워크, AI API, 데이터베이스에 의존하지 않도록 구성합니다. Mock, Gemini, Groq, ChatGPT 구독 Provider와 메모리·PostgreSQL 저장소를 제공하며, 이후 연결할 기술은 인터페이스를 통해 교체합니다.
+핵심 서비스가 특정 웹 프레임워크, AI API, 데이터베이스에 의존하지 않도록 구성합니다. Mock, Gemini, Groq, ChatGPT 구독, Timely 학교 GPT·Claude Provider와 메모리·PostgreSQL 저장소를 제공하며, 이후 연결할 기술은 인터페이스를 통해 교체합니다.
 
 ```text
 React UI → Vite /api 프록시 → FastAPI routes
@@ -195,8 +195,40 @@ Windows의 토큰 파일은 현재 사용자 DPAPI로 암호화하고, Linux 컨
 
 Compose의 기존 DB 볼륨은 유지하며 새 multi-ai-studio_chatgpt_auth 볼륨은 backend만 마운트합니다. Nginx는 /auth/ loopback callback을 프록시하고 callback query를 로그에서 제외합니다. Uvicorn 접근 로그도 query를 제거합니다. 실제 로그인·계정별 모델 접근은 사용자가 직접 확인하고 자동 테스트는 임시 저장소·시험 서명·HTTPX MockTransport만 사용합니다.
 
+## Timely 학교 GPT·Claude
+
+`timely.py`의 `TimelyProvider`(ID `timely`)는 OpenAI Responses, `timely_claude.py`의 `TimelyClaudeProvider`(ID `timely_claude`)는 Anthropic Messages를 구현합니다. Claude 어댑터는 기존 Timely의 키·타임아웃 검증, HTTP 오류 처리, 모델 ID 검증, 출처·잘림 표시를 포함한 문맥 변환을 재사용하고 프로토콜별 경로·헤더·본문·파싱만 분리합니다. 외부 SDK나 추가 의존성은 도입하지 않습니다.
+
+| 경계 | 학교 GPT | 학교 Claude |
+| --- | --- | --- |
+| 고정 Base URL | `https://hello.timelyai.io/api/v2/chat/direct/openai/v1` | `https://hello.timelyai.io/api/v2/chat/direct/anthropic` |
+| 인증 | `Authorization: Bearer TIMELY_API_KEY` | 같은 키의 `x-api-key`, `anthropic-version: 2023-06-01` |
+| 공식 경로 | `GET /models`, `POST /responses` | `GET /v1/models`, `POST /v1/messages` |
+| 로컬 카탈로그 | `/providers/timely/models` | `/providers/timely_claude/models` |
+| 모델 기본값 | `TIMELY_MODEL` 또는 명시적 선택 | `TIMELY_CLAUDE_MODEL` 또는 명시적 선택 |
+| 요청 | `instructions`, `input`, `store=false`, `stream=false` | `system`, `messages`, 필수 `max_tokens`, `stream=false` |
+| 출력 예산 | 미지정 | `TIMELY_CLAUDE_MAX_TOKENS`(기본 2048, 앱 범위 1..65536) |
+
+키는 하나의 backend 전용 `TIMELY_API_KEY`, 네트워크 작업별 타임아웃은 `TIMELY_TIMEOUT_SECONDS`를 공유합니다. UI의 GPT·Claude 모델 목록/오류/로딩 및 Planner/Reviewer 선택은 분리하며 수동 조회만 허용합니다. API 모델 override를 `AgentConfig.model_name`으로 넘겨 두 에이전트가 독립적으로 선택합니다. 카탈로그 응답은 `Cache-Control: no-store`이고 생성 직전 같은 키의 공식 목록으로 재검증합니다. Claude 목록은 순차 페이지 조회(최대 20페이지)를 하되 순환·잘못된 커서를 거부하고 불완전한 목록을 성공으로 반환하지 않습니다.
+
+Claude 문맥은 자신의 과거 답변을 assistant, 다른 에이전트의 답변을 출처가 있는 user로 전달하고 같은 역할은 합칩니다. 기록 창이 assistant로 시작하면 첫 항목을 user 문맥으로 변환해 prefill로 해석하지 않도록 하며 마지막 항목은 user여야 합니다. 최근 대화·이번 질문·현재 Planner 응답은 기존 서비스 실행 순서로 전달합니다. 원격 대화 ID나 도구/MCP/이미지/thinking 설정 없이 기존 텍스트 협업만 지원합니다.
+
+Claude의 비어 있지 않은 text만 본문에 기록하고 thinking/redacted_thinking은 제외합니다. 응답 모델명은 공식 Timely 보장에 따라 요청 모델명과 정확히 같아야 합니다. `end_turn`/`stop_sequence`는 정상, `max_tokens`+본문은 잘림으로 표시하며 원본 사유·요청 한도를 보존합니다. 빈 잘림·거절·도구·pause·비정상 응답은 오류입니다. `input_tokens`/`output_tokens`는 기존 prompt/completion 필드로 옮깁니다. `output_tokens`에는 thinking이 포함될 수 있으며 별도 thinking 카운터는 가정하지 않아 reasoning 필드는 null입니다. 캐시 토큰 합계·미제공 카운터·요금을 추정하지 않습니다. `Message`/`GenerationResult`의 잘림 판정에 소문자 `max_tokens`를 추가해 API·CLI·UI·다른 에이전트 문맥에서 같은 의미를 유지합니다.
+
+둘 다 Registry의 명시적인 **`school_quota`** 분류이며 무료 Provider로 분류하지 않습니다. 학교 키에 연결된 스페이스/유저 크레딧 차감 가능성을 안내하고 무료·무제한을 보장하지 않습니다. `httpx`의 자동 재시도·리다이렉트·환경 프록시를 사용하지 않으며 인증·한도·타임아웃·응답 오류는 원문을 숨긴 기존 도메인 오류로 변환합니다. 다른 Provider/모델·결제로의 fallback이나 자동 이어 쓰기는 없습니다. 실패하면 기존 원자 저장 경계에서 이번 질문과 모든 답변을 저장하지 않지만 이미 쓴 원격 크레딧은 되돌릴 수 없습니다.
+
+Compose에는 Claude 모델/출력 한도 두 런타임 변수만 backend에 추가합니다. 기존 DB·OAuth 볼륨, 네트워크·보안 설정과 키의 backend 전용 경계를 유지하며 DB 마이그레이션은 필요하지 않습니다. 이미지 재빌드와 런타임 컨테이너 재생성을 분리하고 후자와 DB/Compose 통합 테스트는 사용자가 수행합니다.
+
+공식 근거: Timely [OpenAI](https://timely-hub.github.io/timely-manual/api/integrations/openai-sdk/)·[Anthropic](https://timely-hub.github.io/timely-manual/api/integrations/anthropic-sdk/), Anthropic [Models](https://platform.claude.com/docs/en/api/models/list)·[Messages](https://platform.claude.com/docs/en/api/messages/create).
+
+## OpenCode 프로젝트 권한
+
+`opencode.json`의 V2 `permissions`는 기본 셸 승인 후 정확한 안전 조회 명령만 allow로 덮습니다. 넓은 Git 접두사나 인자 와일드카드를 사용하지 않습니다. 기존 환경 파일 read/edit deny 및 템플릿 예외를 유지합니다. 정적 테스트는 마지막 일치 규칙과 명령별 결과를 확인하며 실제 셸 스캐너·저장 승인·전역/에이전트 설정까지 검증했다고 주장하지 않습니다.
+
 ## 테스트 경계
 
 컨테이너 프록시 테스트는 DNS 일치·주소 변경·실패·위조 전달 헤더 차단과 기존 로컬 제한을 확인합니다. 별도 opt-in Compose HTTP 테스트는 실제 Nginx 정적 파일·Swagger·API 프록시·Mock 협업·PostgreSQL 저장·문맥 이어가기를 검증하며 AI Provider를 명시적으로 Mock으로 고정합니다. 확인용 대화는 보존하고 기존 데이터는 삭제하지 않습니다.
+
+Timely GPT/Claude 단위·API 테스트는 실제 어댑터와 HTTPX MockTransport를 사용해 프로토콜·모델 선택·사용량·문맥·양방향 협업·오류 및 재시도 금지를 검증합니다. `test_timely_postgres.py`는 opt-in 새 UUID 스키마에서 모의 AI 응답의 실제 DB 저장·앱 재생성 복원·후속 문맥·Reviewer 실패 시 미저장을 검사하고 자신이 생성한 스키마만 정리합니다. Compose 테스트는 Timely 카탈로그 경로/Provider enum/Claude UI 번들 계약만 조회하며 실제 학교 키가 있을 수 있는 모델 조회·생성 경로를 호출하지 않습니다. `tests.run_offline`은 실제 프로젝트 환경 파일 접근·실제 HTTP를 차단하고 모든 DB/Compose opt-in 테스트를 건너뜁니다. 실제 학교 계정 사용 가능 여부는 사용자 수동 확인 범위입니다.
 
 일반 테스트는 표준 라이브러리 `unittest`와 TestClient를 사용하며 Provider와 저장소를 주입해 외부 AI I/O 없이 실행합니다. 무료 정책과 오류, 순차 실행 시 문맥 전달, 대화별 격리, 불변 조회 결과, 버전 충돌과 실패 시 원자 저장을 검증합니다. Gemini·Groq는 `httpx.MockTransport`와 소켓 차단으로 요청 형식과 오류를 검증하고, 설정 테스트는 임시 `.env`로 실제 비밀값과 격리합니다. 협업 테스트는 두 실제 어댑터에 모의 HTTP 전송을 주입해 실행 순서·전체 문맥·후속 턴·출처 표시·대화 격리·실패 시 저장 취소·전환 및 재시도 금지를 확인합니다. 출력 한도 테스트는 부분/빈 응답, 종료 사유와 사용량 보존, CLI 표시와 호출 횟수까지 확인합니다. 실제 Gemini·Groq 호출은 사용자가 직접 수행합니다. PostgreSQL 통합 테스트는 opt-in으로 실행하며 독점 생성한 UUID 테스트 스키마만 정리합니다. 기존 데이터를 보존하면서 모든 필드 복원·동시 쓰기·실제 트랜잭션 롤백·별도 CLI 프로세스 재실행·다른 Provider 문맥 전달을 확인합니다. FastAPI 테스트는 HTTP 계층의 Provider 우선순위·계속 대화·페이지 목록·검증·예외·로컬 접근을 검증하며, API/PostgreSQL 테스트는 별도 새 스키마에서 앱 재생성 뒤 기록을 확인합니다.

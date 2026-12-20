@@ -40,10 +40,10 @@ def _print_message(message: Message) -> None:
         details += f" reasoning_tokens={message.reasoning_tokens}"
     print(details)
     if message.is_truncated:
-        setting = (
-            "GROQ_MAX_COMPLETION_TOKENS"
-            if message.provider_id == "groq" else "GEMINI_MAX_OUTPUT_TOKENS"
-        )
+        setting = {
+            "groq": "GROQ_MAX_COMPLETION_TOKENS",
+            "timely_claude": "TIMELY_CLAUDE_MAX_TOKENS",
+        }.get(message.provider_id, "GEMINI_MAX_OUTPUT_TOKENS")
         print(
             f"  [응답 잘림] 토큰 한도로 응답이 잘렸습니다. {setting} 설정을 확인하세요. "
             "필요하면 직접 다시 실행하세요. 자동 재호출하지 않습니다."

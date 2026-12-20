@@ -9,7 +9,7 @@ import type { TurnResponse } from './types';
 
 vi.mock('./api', async (importOriginal) => ({
   ...await importOriginal<typeof import('./api')>(),
-  api: { health: vi.fn(), list: vi.fn(), get: vi.fn(), create: vi.fn(), run: vi.fn(), timelyModels: vi.fn() },
+  api: { health: vi.fn(), list: vi.fn(), get: vi.fn(), create: vi.fn(), run: vi.fn(), timelyModels: vi.fn(), timelyClaudeModels: vi.fn() },
 }));
 
 vi.mock('./components/ChatGPTConnectionPanel', () => ({ ChatGPTConnectionPanel: () => null }));
@@ -26,6 +26,7 @@ beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue(room([question, plannerAnswer, reviewerAnswer]));
   vi.mocked(api.run).mockResolvedValue(result);
   vi.mocked(api.timelyModels).mockResolvedValue({ models: [{ id: 'test-school-plan' }, { id: 'test-school-review' }] });
+  vi.mocked(api.timelyClaudeModels).mockResolvedValue({ models: [{ id: 'test-school-claude' }, { id: 'test-school-claude-other' }] });
 });
 
 async function createRoom() {
@@ -37,6 +38,99 @@ async function createRoom() {
 }
 
 describe('협업 화면', () => {
+  it.each([['timely', 'timely_claude'], ['timely_claude', 'timely']] as const)(
+    'Planner %s와 Reviewer %s를 별도 목록에서 선택한다', async (planner, reviewer) => {
+      const user = await createRoom();
+      await user.selectOptions(screen.getByLabelText('Planner 모델'), planner);
+      await user.selectOptions(screen.getByLabelText('Reviewer 모델'), reviewer);
+      await user.type(screen.getByLabelText('질문'), '학교 모델 협업');
+      expect(api.timelyModels).not.toHaveBeenCalled();
+      expect(api.timelyClaudeModels).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: 'Timely 학교 모델 목록 조회' }));
+      await user.click(screen.getByRole('button', { name: 'Timely Claude 학교 모델 목록 조회' }));
+      expect(api.run).not.toHaveBeenCalled();
+      const gptAgent = planner === 'timely' ? 'Planner' : 'Reviewer';
+      const claudeAgent = planner === 'timely_claude' ? 'Planner' : 'Reviewer';
+      expect(screen.getByLabelText(`${claudeAgent} Timely Claude 모델`)).toHaveValue('');
+      await user.selectOptions(screen.getByLabelText(`${gptAgent} Timely 모델`), 'test-school-plan');
+      expect(screen.getByRole('button', { name: '협업 실행' })).toBeDisabled();
+      await user.selectOptions(screen.getByLabelText(`${claudeAgent} Timely Claude 모델`), 'test-school-claude');
+      await user.click(screen.getByRole('button', { name: '협업 실행' }));
+      expect(api.run).toHaveBeenCalledExactlyOnceWith(ROOM_ID, {
+        prompt: '학교 모델 협업', mode: 'collaboration', planner_provider: planner, reviewer_provider: reviewer,
+        planner_model: planner === 'timely' ? 'test-school-plan' : 'test-school-claude',
+        reviewer_model: reviewer === 'timely' ? 'test-school-plan' : 'test-school-claude',
+      });
+    },
+  );
+
+  it('두 Claude 에이전트에 서로 다른 모델을 지정하고 잘림·토큰 메타데이터를 표시한다', async () => {
+    const user = await createRoom();
+    await user.selectOptions(screen.getByLabelText('Planner 모델'), 'timely_claude');
+    await user.selectOptions(screen.getByLabelText('Reviewer 모델'), 'timely_claude');
+    await user.click(screen.getByRole('button', { name: 'Timely Claude 학교 모델 목록 조회' }));
+    await user.selectOptions(screen.getByLabelText('Planner Timely Claude 모델'), 'test-school-claude');
+    await user.selectOptions(screen.getByLabelText('Reviewer Timely Claude 모델'), 'test-school-claude-other');
+    const claude = message({ provider_id: 'timely_claude', model_name: 'test-school-claude',
+      finish_reason: 'max_tokens', is_truncated: true, output_token_limit: 2048,
+      prompt_tokens: 21, completion_tokens: 13, reasoning_tokens: null });
+    vi.mocked(api.run).mockResolvedValue({ ...result, messages: [claude, reviewerAnswer], warnings: ['토큰 한도로 일부 응답이 잘렸습니다.'] });
+    vi.mocked(api.get).mockResolvedValue(room([question, claude, reviewerAnswer]));
+    await user.type(screen.getByLabelText('질문'), '검토');
+    await user.click(screen.getByRole('button', { name: '협업 실행' }));
+    expect(await screen.findByText('max_tokens')).toBeInTheDocument();
+    expect(screen.getByText(/응답 잘림 · 토큰 한도/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Planner 메시지')).toHaveTextContent('21');
+    expect(api.run).toHaveBeenCalledExactlyOnceWith(ROOM_ID, {
+      prompt: '검토', mode: 'collaboration', planner_provider: 'timely_claude', reviewer_provider: 'timely_claude',
+      planner_model: 'test-school-claude', reviewer_model: 'test-school-claude-other',
+    });
+  });
+
+  it('GPT 선택에서 Claude로 바꾸면 GPT 모델을 Claude로 보내지 않는다', async () => {
+    const user = await createRoom();
+    await user.selectOptions(screen.getByLabelText('Planner 모델'), 'timely');
+    await user.click(screen.getByRole('button', { name: 'Timely 학교 모델 목록 조회' }));
+    await user.selectOptions(screen.getByLabelText('Planner Timely 모델'), 'test-school-plan');
+    await user.selectOptions(screen.getByLabelText('Planner 모델'), 'timely_claude');
+    await user.type(screen.getByLabelText('질문'), 'q');
+    expect(screen.getByLabelText('Planner Timely Claude 모델')).toHaveValue('');
+    expect(screen.getByRole('button', { name: '협업 실행' })).toBeDisabled();
+    expect(api.timelyClaudeModels).not.toHaveBeenCalled();
+    expect(api.run).not.toHaveBeenCalled();
+  });
+
+  it.each([['provider_authentication_error', 502], ['provider_rate_limit', 429], ['provider_timeout', 504], ['provider_response_error', 502]])(
+    'Claude 조회 오류 %s는 선택을 초기화하지만 GPT 목록과 선택은 유지한다', async (code, status) => {
+      const user = await createRoom();
+      await user.selectOptions(screen.getByLabelText('Planner 모델'), 'timely');
+      await user.selectOptions(screen.getByLabelText('Reviewer 모델'), 'timely_claude');
+      await user.click(screen.getByRole('button', { name: 'Timely 학교 모델 목록 조회' }));
+      await user.selectOptions(screen.getByLabelText('Planner Timely 모델'), 'test-school-plan');
+      await user.click(screen.getByRole('button', { name: 'Timely Claude 학교 모델 목록 조회' }));
+      await user.selectOptions(screen.getByLabelText('Reviewer Timely Claude 모델'), 'test-school-claude');
+      vi.mocked(api.timelyClaudeModels).mockRejectedValueOnce(new ApiError('학교 Claude 조회 실패', code, status));
+      await user.click(screen.getByRole('button', { name: 'Timely Claude 학교 모델 목록 조회' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(code);
+      expect(screen.getByLabelText('Reviewer Timely Claude 모델')).toHaveValue('');
+      expect(screen.getByLabelText('Planner Timely 모델')).toHaveValue('test-school-plan');
+      expect(api.timelyClaudeModels).toHaveBeenCalledTimes(2);
+      expect(api.timelyModels).toHaveBeenCalledTimes(1);
+      expect(api.run).not.toHaveBeenCalled();
+    },
+  );
+
+  it('빈 Claude 목록은 생성하지 않고 관리자에게 안내한다', async () => {
+    vi.mocked(api.timelyClaudeModels).mockResolvedValueOnce({ models: [] });
+    const user = await createRoom();
+    await user.selectOptions(screen.getByLabelText('Planner 모델'), 'timely_claude');
+    await user.click(screen.getByRole('button', { name: 'Timely Claude 학교 모델 목록 조회' }));
+    expect(await screen.findByText(/Claude 목록을 직접 조회/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('질문'), 'q');
+    expect(screen.getByRole('button', { name: '협업 실행' })).toBeDisabled();
+    expect(api.run).not.toHaveBeenCalled();
+  });
+
   it('학교 모델 목록이 비어 있으면 생성하지 않고 관리자 안내를 표시한다', async () => {
     vi.mocked(api.timelyModels).mockResolvedValueOnce({ models: [] });
     const user = await createRoom();

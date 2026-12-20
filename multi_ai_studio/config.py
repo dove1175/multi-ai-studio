@@ -34,6 +34,8 @@ class Settings:
     timely_api_key: str = field(default="", repr=False, compare=False)
     timely_model: str = ""
     timely_timeout_seconds: float = 120.0
+    timely_claude_model: str = ""
+    timely_claude_max_tokens: int = 2048
     require_provider_keys: InitVar[bool] = True
 
     def __post_init__(self, require_provider_keys: bool) -> None:
@@ -51,7 +53,7 @@ class Settings:
                 if not isinstance(value, str):
                     raise ValueError("Agent provider overrides must be strings.")
                 object.__setattr__(self, field_name, value.strip() or None)
-        for setting in ("GEMINI_MAX_OUTPUT_TOKENS", "GROQ_MAX_COMPLETION_TOKENS"):
+        for setting in ("GEMINI_MAX_OUTPUT_TOKENS", "GROQ_MAX_COMPLETION_TOKENS", "TIMELY_CLAUDE_MAX_TOKENS"):
             limit = getattr(self, setting.lower())
             if type(limit) is not int or not 1 <= limit <= 65_536:
                 raise ValueError(f"{setting} must be an integer from 1 to 65536.")
@@ -71,8 +73,13 @@ class Settings:
                 raise ValueError(
                     f"{prefix.upper()}_TIMEOUT_SECONDS must be a finite positive number."
                 )
-            if require_provider_keys and prefix in self.required_provider_ids and not key.strip():
+            selected = prefix in self.required_provider_ids or (
+                prefix == "timely" and "timely_claude" in self.required_provider_ids
+            )
+            if require_provider_keys and selected and not key.strip():
                 raise ValueError(f"{prefix.upper()} 사용에는 {prefix.upper()}_API_KEY 설정이 필요합니다.")
+        if not isinstance(self.timely_claude_model, str):
+            raise ValueError("TIMELY_CLAUDE_MODEL must be a string.")
 
     @property
     def planner_provider(self) -> str:
@@ -116,7 +123,7 @@ class Settings:
         except (TypeError, ValueError):
             raise ValueError("STUDIO_MAX_HISTORY_MESSAGES must be a positive integer.") from None
         limits: dict[str, int] = {}
-        for setting in ("GEMINI_MAX_OUTPUT_TOKENS", "GROQ_MAX_COMPLETION_TOKENS"):
+        for setting in ("GEMINI_MAX_OUTPUT_TOKENS", "GROQ_MAX_COMPLETION_TOKENS", "TIMELY_CLAUDE_MAX_TOKENS"):
             try:
                 limits[setting] = int(values.get(setting, "2048"))
             except (TypeError, ValueError):
@@ -138,6 +145,8 @@ class Settings:
             timely_api_key=values.get("TIMELY_API_KEY", ""),
             timely_model=values.get("TIMELY_MODEL", ""),
             timely_timeout_seconds=timeouts["TIMELY"],
+            timely_claude_model=values.get("TIMELY_CLAUDE_MODEL", ""),
+            timely_claude_max_tokens=limits["TIMELY_CLAUDE_MAX_TOKENS"],
             chatgpt_model=values.get("CHATGPT_MODEL") or None,
             planner_model_name=values.get("STUDIO_PLANNER_MODEL") or None,
             reviewer_model_name=values.get("STUDIO_REVIEWER_MODEL") or None,

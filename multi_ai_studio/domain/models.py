@@ -82,7 +82,7 @@ class Message:
 
     @property
     def is_truncated(self) -> bool:
-        return self.finish_reason in ("length", "MAX_TOKENS")
+        return self.finish_reason in ("length", "MAX_TOKENS", "max_tokens")
 
     def __post_init__(self) -> None:
         _validate_completion_info(
@@ -142,7 +142,7 @@ class GenerationResult:
 
     @property
     def is_truncated(self) -> bool:
-        return self.finish_reason in ("length", "MAX_TOKENS")
+        return self.finish_reason in ("length", "MAX_TOKENS", "max_tokens")
 
     def __post_init__(self) -> None:
         _validate_completion_info(

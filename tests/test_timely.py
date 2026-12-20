@@ -241,6 +241,8 @@ class TimelyTests(unittest.TestCase):
         postgres, remainder = compose.split("  backend:\n", 1)
         backend, frontend = remainder.split("  frontend:\n", 1)
         self.assertIn("TIMELY_API_KEY: ${TIMELY_API_KEY:-}", backend)
+        self.assertIn("TIMELY_CLAUDE_MODEL: ${TIMELY_CLAUDE_MODEL:-}", backend)
+        self.assertIn("TIMELY_CLAUDE_MAX_TOKENS: ${TIMELY_CLAUDE_MAX_TOKENS:-2048}", backend)
         self.assertNotIn("TIMELY", postgres)
         self.assertNotIn("TIMELY", frontend)
         self.assertNotIn("args:", compose)

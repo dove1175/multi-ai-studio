@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-ProviderName = Literal["mock", "gemini", "groq", "chatgpt", "timely"]
+ProviderName = Literal["mock", "gemini", "groq", "chatgpt", "timely", "timely_claude"]
 
 
 class PublicModel(BaseModel):
