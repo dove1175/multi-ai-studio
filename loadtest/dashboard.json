@@ -1,0 +1,19 @@
+{
+  "uid": "studio-loadtest",
+  "title": "Multi AI Studio · Isolated k6 load test",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "2s",
+  "time": {"from": "now-5m", "to": "now"},
+  "panels": [
+    {"id": 1, "title": "Container CPU / quota", "type": "timeseries", "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8}, "datasource": {"type": "prometheus", "uid": "studio-prometheus"}, "targets": [{"refId": "A", "expr": "studio_loadtest_cpu_ratio", "legendFormat": "{{service}}"}], "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1}}},
+    {"id": 2, "title": "Container memory / limit", "type": "timeseries", "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8}, "datasource": {"type": "prometheus", "uid": "studio-prometheus"}, "targets": [{"refId": "A", "expr": "studio_loadtest_memory_ratio", "legendFormat": "{{service}}"}], "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1}}},
+    {"id": 3, "title": "PostgreSQL connections / limit", "type": "timeseries", "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8}, "datasource": {"type": "prometheus", "uid": "studio-prometheus"}, "targets": [{"refId": "A", "expr": "sum(pg_stat_database_numbackends)", "legendFormat": "connections"}, {"refId": "B", "expr": "max(pg_settings_max_connections)", "legendFormat": "limit"}]},
+    {"id": 4, "title": "k6 request latency · avg / p95 / p99", "type": "timeseries", "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8}, "datasource": {"type": "prometheus", "uid": "studio-prometheus"}, "targets": [{"refId": "A", "expr": "{__name__=~\"k6_http_req_duration_(avg|p95|p99)\"}", "legendFormat": "{{__name__}} {{operation}} {{run_id}}"}], "fieldConfig": {"defaults": {"unit": "s"}}},
+    {"id": 5, "title": "k6 HTTP requests / second", "type": "timeseries", "gridPos": {"x": 0, "y": 16, "w": 12, "h": 8}, "datasource": {"type": "prometheus", "uid": "studio-prometheus"}, "targets": [{"refId": "A", "expr": "sum by (run_id) (rate(k6_http_reqs_total[10s]))", "legendFormat": "{{run_id}}"}]},
+    {"id": 6, "title": "k6 request error rate / 5xx rate", "type": "timeseries", "gridPos": {"x": 12, "y": 16, "w": 12, "h": 8}, "datasource": {"type": "prometheus", "uid": "studio-prometheus"}, "targets": [{"refId": "A", "expr": "k6_http_req_failed_rate", "legendFormat": "HTTP errors {{run_id}}"}, {"refId": "B", "expr": "k6_server_errors_rate", "legendFormat": "5xx {{run_id}}"}], "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1}}},
+    {"id": 7, "title": "API inflight / process CPU cores", "type": "timeseries", "gridPos": {"x": 0, "y": 24, "w": 12, "h": 8}, "datasource": {"type": "prometheus", "uid": "studio-prometheus"}, "targets": [{"refId": "A", "expr": "studio_http_requests_in_progress", "legendFormat": "inflight"}, {"refId": "B", "expr": "rate(process_cpu_seconds_total{job=\"fastapi\"}[10s])", "legendFormat": "CPU cores"}]},
+    {"id": 8, "title": "Resource watchdog sample age (seconds)", "type": "timeseries", "gridPos": {"x": 12, "y": 24, "w": 12, "h": 8}, "datasource": {"type": "prometheus", "uid": "studio-prometheus"}, "targets": [{"refId": "A", "expr": "time() - studio_loadtest_sample_timestamp_seconds"}], "fieldConfig": {"defaults": {"unit": "s"}}}
+  ]
+}

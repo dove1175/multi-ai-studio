@@ -1,0 +1,137 @@
+# Standalone only. Never merge with compose.yaml (which pins production DB volumes).
+name: studio-loadtest
+x-service: &service
+  restart: "no"
+  networks: [loadtest]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: {max-size: 5m, max-file: "2"}
+services:
+  postgres:
+    <<: *service
+    image: postgres:16
+    cpus: 2
+    mem_limit: 1g
+    environment:
+      POSTGRES_DB: studio_loadtest
+      POSTGRES_USER: loadtest
+      POSTGRES_PASSWORD: loadtest-local-only
+    # Empty, disposable DB on every container recreation; no host port or disk volume.
+    tmpfs: ["/var/lib/postgresql/data:rw,size=768m"]
+    # The official Postgres entrypoint must initialize and change ownership as root.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U loadtest -d studio_loadtest"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  backend:
+    <<: *service
+    image: studio-loadtest-backend:local
+    build: {context: ., dockerfile: Dockerfile.backend}
+    cpus: 2
+    mem_limit: 512m
+    read_only: true
+    tmpfs: ["/tmp:rw,size=64m", "/var/lib/multi-ai-studio/chatgpt-auth:rw,size=1m,uid=10001,gid=10001,mode=0700"]
+    environment:
+      STUDIO_STORAGE: postgres
+      STUDIO_PROVIDER: mock
+      STUDIO_PLANNER_PROVIDER: mock
+      STUDIO_REVIEWER_PROVIDER: mock
+      STUDIO_MAX_HISTORY_MESSAGES: "50"
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: studio_loadtest
+      POSTGRES_USER: loadtest
+      POSTGRES_PASSWORD: loadtest-local-only
+      POSTGRES_SCHEMA: loadtest
+    depends_on:
+      postgres: {condition: service_healthy}
+  frontend:
+    <<: *service
+    image: studio-loadtest-frontend:local
+    build: {context: ./frontend, dockerfile: Dockerfile}
+    cpus: 1
+    mem_limit: 128m
+    read_only: true
+    tmpfs: ["/tmp:rw,size=64m"]
+    depends_on:
+      backend: {condition: service_healthy}
+    healthcheck:
+      test: [CMD-SHELL, "wget -q -O /dev/null http://127.0.0.1:8080/api/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  prometheus:
+    <<: *service
+    networks: [loadtest, observability]
+    image: prom/prometheus:v3.17.0
+    cpus: 1
+    mem_limit: 384m
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--web.enable-remote-write-receiver", "--storage.tsdb.retention.time=2h"]
+    ports: ["127.0.0.1:29090:9090"]
+    tmpfs: ["/prometheus:rw,size=256m,uid=65534,gid=65534"]
+    volumes: ["./loadtest/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+  postgres-exporter:
+    <<: *service
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+    cpus: 0.25
+    mem_limit: 96m
+    environment:
+      DATA_SOURCE_NAME: postgresql://loadtest:loadtest-local-only@postgres:5432/studio_loadtest?sslmode=disable
+    command: ["--no-collector.stat_statements"]
+    depends_on:
+      postgres: {condition: service_healthy}
+  resources:
+    <<: *service
+    image: python:3.12-slim-bookworm
+    cpus: 0.25
+    mem_limit: 64m
+    user: "65534:65534"
+    read_only: true
+    command: [python, -B, /exporter.py]
+    volumes: ["./loadtest/exporter.py:/exporter.py:ro", "./loadtest/results:/results:ro"]
+  grafana:
+    <<: *service
+    networks: [loadtest, observability]
+    image: grafana/grafana:13.4.0
+    cpus: 1
+    mem_limit: 384m
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: loadtest-local-only
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"
+    ports: ["127.0.0.1:23000:3000"]
+    tmpfs: ["/var/lib/grafana:rw,size=128m,uid=472,gid=472", "/tmp:rw,size=32m"]
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards/studio.json:/etc/grafana/dashboards/studio.json:ro
+      - ./loadtest/dashboard.json:/etc/grafana/dashboards/loadtest.json:ro
+  k6:
+    <<: *service
+    image: grafana/k6:1.6.1
+    profiles: [test]
+    cpus: 1
+    mem_limit: 256m
+    user: "0:0"
+    read_only: true
+    environment:
+      K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
+      K6_PROMETHEUS_RW_TREND_STATS: avg,p(95),p(99)
+      K6_PROMETHEUS_RW_PUSH_INTERVAL: 2s
+      K6_PROMETHEUS_RW_STALE_MARKERS: "true"
+    volumes: ["./loadtest:/scripts:ro", "./loadtest/results:/results"]
+networks:
+  loadtest:
+    internal: true
+
+  observability:
+    driver: bridge

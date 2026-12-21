@@ -51,3 +51,6 @@ logs/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Raw load-test artifacts (can be large; measured report is kept separately)
+loadtest/results/
