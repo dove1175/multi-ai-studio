@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from multi_ai_studio.domain.exceptions import (
-    ConversationConflictError, ConversationNotFoundError,
+    ConversationConflictError, ConversationNotFoundError, ExecutionConflictError,
     ProviderAuthenticationError, ProviderConnectionError, ProviderNotAllowedError,
     ProviderNotFoundError, ProviderOutputLimitError, ProviderRateLimitError,
     ProviderResponseError, ProviderTimeoutError, StorageConnectionError,
@@ -27,6 +27,12 @@ def error_response(status: int, code: str, message: str, details=None) -> JSONRe
 
 
 def register_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(ExecutionConflictError)
+    async def execution_conflict(request: Request, exc: ExecutionConflictError):
+        content={"code":"execution_conflict","message":"수락된 실행 상태를 확인하세요. 자동 재실행하지 않습니다."}
+        if exc.request_id:content["request_id"]=exc.request_id
+        return JSONResponse(status_code=409,content={"error":content},headers={"Cache-Control":"no-store"})
+
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
         allowed = {

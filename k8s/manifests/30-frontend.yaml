@@ -1,0 +1,91 @@
+# Headless on purpose: the API trusts the peer only if it equals an address of
+# "frontend". A ClusterIP would resolve to a virtual IP and every call would be 403.
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: multi-ai-studio
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {app: frontend}
+  ports: [{name: http, port: 8080}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-web
+  namespace: multi-ai-studio
+spec:
+  type: NodePort
+  selector: {app: frontend}
+  ports: [{name: http, port: 80, targetPort: http, nodePort: 30080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: multi-ai-studio
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app: frontend}
+  template:
+    metadata:
+      labels: {app: frontend}
+      annotations: {studio/nginx-sha: NGINX_SHA}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app: frontend}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: frontend
+          image: FRONTEND_IMAGE
+          imagePullPolicy: Never
+          ports: [{name: http, containerPort: 8080}]
+          # /healthz is Nginx only: a backend outage must not remove the UI too.
+          startupProbe:
+            httpGet: &healthz
+              path: /healthz
+              port: http
+              httpHeaders: [{name: Host, value: localhost}]
+            periodSeconds: 1
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: *healthz
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: *healthz
+            periodSeconds: 10
+            timeoutSeconds: 3
+          lifecycle:
+            preStop: {sleep: {seconds: 5}}
+          resources:
+            requests: {cpu: 100m, memory: 32Mi}
+            limits: {cpu: "1", memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: nginx, mountPath: /etc/nginx/nginx.conf, subPath: nginx.conf, readOnly: true}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+        # Generated from frontend/nginx.conf (only DNS and upstream lines differ).
+        - name: nginx
+          configMap: {name: frontend-nginx}

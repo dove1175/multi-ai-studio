@@ -60,7 +60,7 @@ class CourtPostgresTests(unittest.TestCase):
         self.assertEqual(self.repo.get("legacy"), restored)
         with self.repo._transaction() as connection:
             versions = connection.execute(sql.SQL("SELECT version FROM {}.schema_migrations ORDER BY version").format(schema)).fetchall()
-        self.assertEqual([row["version"] for row in versions], [1, 2, 3, 4])
+        self.assertEqual([row["version"] for row in versions], [1, 2, 3, 4, 5])
 
     def test_v3_usage_upgrade_preserves_settings_and_backfills_only_real_usage(self):
         from psycopg.types.json import Jsonb
@@ -110,7 +110,7 @@ class CourtPostgresTests(unittest.TestCase):
         self.assertEqual(len(first["usage_calls"]), 1)
         self.assertEqual(first["usage_calls"][0]["record"]["prompt_tokens"], 12)
         self.assertIsNone(first["usage_calls"][0]["record"]["reasoning_tokens"])
-        self.assertEqual([row["version"] for row in first["schema_migrations"]], [1, 2, 3, 4])
+        self.assertEqual([row["version"] for row in first["schema_migrations"]], [1, 2, 3, 4, 5])
         self.repo.initialize_schema()
         self.assertEqual(snapshot(), first)
         new_room = self.repo.create().conversation_id
@@ -272,6 +272,17 @@ class CourtPostgresTests(unittest.TestCase):
         self.assertEqual([m.office_id for m in records[0].minister_opinions], ["yeonguijeong", "jwauijeong"])
         self.assertEqual(restarted.get(id).title, "첫 회의")
         self.assertEqual(len(restarted.get(id).messages), 7)
+
+    def test_reinitializing_current_schema_never_waits_for_live_writes(self):
+        """A new instance (scale-out) must not take DDL locks while requests write."""
+        self.repo.initialize_schema()
+        room = self.repo.create().conversation_id
+        with self.repo._transaction() as live:
+            live.execute(sql.SQL("UPDATE {}.conversations SET title='live' WHERE conversation_id=%s").format(
+                self.repo._schema), (room,))
+            # Before the version check this waited for the ALTER TABLE lock and failed.
+            PostgresConversationRepository(self.settings).initialize_schema()
+        self.assertEqual(self.repo.get(room).title, "live")
 
     def test_usage_and_quota_persist_independently_of_rooms_and_mock_is_excluded(self):
         from multi_ai_studio.domain.usage import UsageCall, summarize

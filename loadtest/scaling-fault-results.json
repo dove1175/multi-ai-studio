@@ -1,0 +1,175 @@
+{
+  "scale-fault-20261222-195302": {
+    "cross_node": {
+      "room": "7ee95cbf-07bb-4836-8ee4-c8238074da1b",
+      "read_upstreams": [
+        "172.24.0.6:8000",
+        "172.24.0.7:8000",
+        "172.24.0.9:8000"
+      ],
+      "replay_statuses": [
+        200,
+        200,
+        409,
+        200
+      ],
+      "replay_upstreams": [
+        "172.24.0.6:8000",
+        "172.24.0.9:8000",
+        "172.24.0.9:8000",
+        "172.24.0.7:8000"
+      ],
+      "persisted_version": 3,
+      "message_count": 6
+    },
+    "db_connections_before": "8",
+    "inflight": {
+      "victim": "backend2",
+      "response": {
+        "status": 502,
+        "body": "<html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body>\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n",
+        "upstream": "172.24.0.9:8000"
+      }
+    },
+    "post_failure": {
+      "health_statuses": [
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "surviving_upstreams": [
+        "172.24.0.6:8000",
+        "172.24.0.7:8000"
+      ],
+      "create_status": 201,
+      "collaboration_status": 200,
+      "history_messages": 3
+    },
+    "interrupted_room": {
+      "status": 504
+    }
+  },
+  "scale-fault-20261222-195545": {
+    "cross_node": {
+      "room": "118855e7-ed2c-451b-8211-f91680e74977",
+      "read_upstreams": [
+        "172.24.0.6:8000",
+        "172.24.0.7:8000",
+        "172.24.0.9:8000"
+      ],
+      "replay_statuses": [
+        200,
+        409,
+        200,
+        409
+      ],
+      "replay_upstreams": [
+        "172.24.0.9:8000",
+        "172.24.0.9:8000",
+        "172.24.0.7:8000",
+        "172.24.0.7:8000"
+      ],
+      "persisted_version": 2,
+      "message_count": 4
+    },
+    "concurrent": {
+      "statuses": [
+        409,
+        200
+      ],
+      "upstreams": [
+        "172.24.0.7:8000",
+        "172.24.0.9:8000"
+      ],
+      "version": 1,
+      "message_count": 3
+    },
+    "db_connections_before": "8",
+    "inflight": {
+      "victim": "backend3",
+      "room": "63f3d9c3-016f-4016-9ac6-1e71160ce5d8",
+      "response": {
+        "status": 502,
+        "body": "<html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body>\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n",
+        "upstream": "172.24.0.7:8000"
+      }
+    },
+    "post_failure": {
+      "health_statuses": [
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "surviving_upstreams": [
+        "172.24.0.6:8000",
+        "172.24.0.9:8000"
+      ],
+      "create_status": 201,
+      "collaboration_status": 200,
+      "history_messages": 3
+    },
+    "interrupted_room": {
+      "status": 200,
+      "version": 0,
+      "message_count": 0
+    },
+    "interrupted_room_direct": {
+      "version": 0,
+      "message_count": 0
+    }
+  }
+}

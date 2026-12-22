@@ -1,0 +1,37 @@
+# Applied only by the test runner. Runs the unchanged loadtest/scenarios.js.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: k6
+  namespace: multi-ai-studio
+spec:
+  backoffLimit: 0 # never retry a failed or aborted load test
+  activeDeadlineSeconds: K6_DEADLINE
+  template:
+    metadata:
+      labels: {app: k6}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 12345, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: k6
+          image: grafana/k6:1.6.1
+          args: [run, --quiet, -o, experimental-prometheus-rw, --tag, "run_id=K6_RUN", /scripts/scenarios.js]
+          env:
+            - {name: VUS, value: "K6_VUS"}
+            - {name: DURATION, value: "K6_DURATION"}
+            - {name: SUMMARY_PATH, value: stdout}
+            - {name: K6_PROMETHEUS_RW_SERVER_URL, value: "http://prometheus:9090/api/v1/write"}
+            - {name: K6_PROMETHEUS_RW_TREND_STATS, value: "avg,p(95),p(99)"}
+            - {name: K6_PROMETHEUS_RW_PUSH_INTERVAL, value: 2s}
+            - {name: K6_PROMETHEUS_RW_STALE_MARKERS, value: "true"}
+          resources:
+            requests: {cpu: 250m, memory: 64Mi}
+            limits: {cpu: "1", memory: 256Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: scripts, mountPath: /scripts}]
+      volumes:
+        - name: scripts
+          configMap: {name: k6-scripts}

@@ -1,0 +1,13 @@
+# Optional runtime overlay, never used automatically or by the test harness.
+# Existing auth files are not imported. Enable only after preparing schema v5
+# and a protected key file outside this repository, shared by every backend.
+services:
+  backend:
+    environment:
+      STUDIO_OAUTH_STORAGE: postgres
+      STUDIO_OAUTH_KEY_FILE: /run/secrets/studio_oauth_key
+    secrets:
+      - studio_oauth_key
+secrets:
+  studio_oauth_key:
+    file: ${STUDIO_OAUTH_KEY_PATH:?Set a protected key-file path outside the repository}

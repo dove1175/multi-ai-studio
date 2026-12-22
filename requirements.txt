@@ -3,6 +3,8 @@
 httpx>=0.28.1,<0.29
 python-dotenv>=1.0.1,<2
 psycopg[binary]>=3.2.3,<3.4
+psycopg_pool>=3.2.4,<3.4
+cryptography>=44,<53
 fastapi>=0.115,<1
 uvicorn>=0.34,<1
 pydantic>=2.10,<3

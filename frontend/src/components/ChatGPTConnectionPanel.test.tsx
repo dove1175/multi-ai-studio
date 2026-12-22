@@ -30,7 +30,7 @@ describe('ChatGPT 계정 연결 UI', () => {
   it('진입만으로 로그인하거나 모델·AI 요청을 실행하지 않는다', async () => {
     const onChange = vi.fn();
     render(<ChatGPTConnectionPanel disabled={false} onChange={onChange} />);
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ accountId: null, models: [], ready: false }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ accountId: null, models: [], ready: false })));
     expect(chatgptApi.start).not.toHaveBeenCalled();
     expect(chatgptApi.models).not.toHaveBeenCalled();
     expect(window.open).not.toHaveBeenCalled();
@@ -101,7 +101,7 @@ describe('ChatGPT 계정 연결 UI', () => {
     render(<ChatGPTConnectionPanel disabled={false} onChange={onChange} />);
     await user.click(await screen.findByRole('button', { name: '계정 연결 해제' }));
     expect(await screen.findByText(/원격 세션 폐기를 확인하지 못했습니다/)).toBeInTheDocument();
-    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ accountId: null, models: [], ready: false }));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: null, models: [], ready: false })));
     expect(chatgptApi.disconnect).toHaveBeenCalledExactlyOnceWith(ACCOUNT_ID);
   });
 
@@ -124,7 +124,7 @@ describe('ChatGPT 계정 연결 UI', () => {
     const onChange = vi.fn();
     render(<ChatGPTConnectionPanel disabled={false} onChange={onChange} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('표시할 수 있는 ChatGPT 모델이 없습니다');
-    expect(onChange).toHaveBeenLastCalledWith({ accountId: ACCOUNT_ID, models: [], ready: false });
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: ACCOUNT_ID, models: [], ready: false }));
     expect(chatgptApi.start).not.toHaveBeenCalled();
   });
 

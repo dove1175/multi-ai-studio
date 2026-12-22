@@ -65,7 +65,7 @@ def stream_execution(request: Request, room: str, request_id: UUID, service, age
     def execute():
         try:
             emit(("progress", {"type": "meeting_started", "execution_order": [a.agent_id for a in agents]}))
-            result = service.run_turn(room, prompt, agents, on_event=observe, cancelled=stopped.is_set)
+            result = service.run_turn(room, prompt, agents, on_event=observe, cancelled=lambda:stopped.is_set() or (hasattr(gate,"lost") and gate.lost.is_set()))
             emit(("result", serialize(result).model_dump(mode="json")))
         except Exception as error:
             # The async consumer translates using existing safe API handlers.

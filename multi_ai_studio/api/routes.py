@@ -128,7 +128,17 @@ def get_conversation(conversation_id: UUID, request: Request):
     "/conversations/{conversation_id}/messages", response_model=TurnResponse, tags=["AI 실행"],
     summary="질문하거나 Planner·Reviewer 협업을 실행하고 같은 대화에 저장",
 )
-def run_turn(conversation_id: UUID, payload: TurnRequest, request: Request):
+def run_turn(conversation_id: UUID, payload: TurnRequest, request: Request, response: Response):
+    from multi_ai_studio.api.executions import begin
+    from multi_ai_studio.services.distributed import replay
+    room=str(conversation_id)
+    claim,old,_=begin(request,room,payload,'messages',response)
+    if old:return replay(request.app.state.repository,room,old)
+    try:return _run_turn(conversation_id,payload,request,claim)
+    finally:
+        if claim:claim.finish()
+
+def _run_turn(conversation_id: UUID, payload: TurnRequest, request: Request, claim=None):
     base = request.app.state.settings
     planner = payload.planner_provider or payload.provider or base.planner_provider
     reviewer = (
@@ -153,13 +163,13 @@ def run_turn(conversation_id: UUID, payload: TurnRequest, request: Request):
             request.cookies.get("studio_chatgpt_session"), selected.chatgpt_account_id
         )
         selected = replace(selected, chatgpt_account_id=account_id, require_provider_keys=True)
-    service = build_service(selected, repository=request.app.state.repository,
+    service = build_service(selected, repository=claim.scoped if claim else request.app.state.repository,
                             chatgpt_sessions=request.app.state.chatgpt_sessions,
                             metrics=request.app.state.metrics)
     agents = build_agents(selected)
     if payload.mode == "single":
         agents = agents[:1]
-    result = service.run_turn(str(conversation_id), payload.prompt, agents)
+    result = service.run_turn(str(conversation_id), payload.prompt, agents, **({"cancelled":claim.lost.is_set} if claim else {}))
     return TurnResponse(
         conversation_id=result.conversation_id, version=result.version,
         messages=[MessageResponse.model_validate(message) for message in result.messages],

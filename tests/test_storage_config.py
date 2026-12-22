@@ -78,7 +78,7 @@ class StorageSettingsTests(unittest.TestCase):
         ):
             repository = build_repository(Settings(storage_id="postgres"))
         self.assertIs(repository, factory.return_value)
-        factory.assert_called_once_with(config)
+        factory.assert_called_once_with(config, pool_size=0)
         repository.initialize_schema.assert_called_once_with()
 
     def test_history_settings_do_not_require_unused_ai_credentials(self):

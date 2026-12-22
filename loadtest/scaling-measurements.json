@@ -1,0 +1,1148 @@
+[
+  {
+    "run": "fixed-n1-r1-vu10",
+    "status": {
+      "status": "completed"
+    },
+    "duration_ms": {
+      "avg": 14.853384039499252,
+      "min": 2.372401,
+      "med": 9.921402,
+      "max": 103.855837,
+      "p(95)": 42.14711719999997,
+      "p(99)": 69.90062356000001
+    },
+    "rps": 152.97153544378548,
+    "requests": 4633,
+    "error_rate": 0,
+    "server_error_rate": 0,
+    "invalid_rate": 0,
+    "operation_duration_ms": {
+      "http_req_duration{operation:list}": {
+        "min": 2.64216,
+        "med": 8.058779999999999,
+        "max": 43.661287,
+        "p(95)": 26.67586159999999,
+        "p(99)": 35.89262124000004,
+        "avg": 11.016203174438681
+      },
+      "http_req_duration{operation:create}": {
+        "avg": 11.505276996545776,
+        "min": 2.372401,
+        "med": 7.7395320000000005,
+        "max": 63.845404,
+        "p(95)": 29.632521549999975,
+        "p(99)": 39.54222503000002
+      },
+      "http_req_duration{operation:history}": {
+        "med": 8.708441,
+        "max": 82.179277,
+        "p(95)": 29.869622299999996,
+        "p(99)": 39.76600684,
+        "avg": 11.970499569084646,
+        "min": 2.561505
+      },
+      "http_req_duration{operation:collaboration}": {
+        "med": 16.9754305,
+        "max": 103.855837,
+        "p(95)": 67.35677625,
+        "p(99)": 80.69573961,
+        "avg": 24.93151460017268,
+        "min": 4.318791
+      }
+    },
+    "resources": {
+      "backend": {
+        "cpu_quota_avg_pct": 36.37777777777777,
+        "cpu_quota_max_pct": 40.085,
+        "memory_max_mib": 58.57,
+        "memory_limit_pct_max": 11.44
+      },
+      "postgres": {
+        "cpu_quota_avg_pct": 9.316666666666666,
+        "cpu_quota_max_pct": 12.415,
+        "memory_max_mib": 101.3,
+        "memory_limit_pct_max": 9.9
+      },
+      "frontend": {
+        "cpu_quota_avg_pct": 8.397777777777778,
+        "cpu_quota_max_pct": 14.69,
+        "memory_max_mib": 9.625,
+        "memory_limit_pct_max": 7.519999999999999
+      },
+      "k6": {
+        "cpu_quota_avg_pct": 12.74625,
+        "cpu_quota_max_pct": 17.99,
+        "memory_max_mib": 18.41,
+        "memory_limit_pct_max": 7.19
+      }
+    },
+    "db_connections_max": 12.0,
+    "db_limit": 100.0,
+    "source": "scale-20261222-193152",
+    "mode": "fixed",
+    "nodes": 1,
+    "vus": 10,
+    "backend_cpu_total": 2.0,
+    "backend_cpu_avg_cores": 0.7275555555555555,
+    "backend_cpu_quota_pct": 36.37777777777777
+  },
+  {
+    "run": "fixed-n1-r1-vu50",
+    "status": {
+      "status": "completed"
+    },
+    "duration_ms": {
+      "avg": 132.38887807138516,
+      "min": 2.8571,
+      "med": 117.395522,
+      "max": 492.006107,
+      "p(95)": 241.85625259999983,
+      "p(99)": 308.62462267999996
+    },
+    "rps": 272.06474127082606,
+    "requests": 8265,
+    "error_rate": 0,
+    "server_error_rate": 0,
+    "invalid_rate": 0,
+    "operation_duration_ms": {
+      "http_req_duration{operation:list}": {
+        "max": 268.324757,
+        "p(95)": 168.42837724999998,
+        "p(99)": 217.77103774999986,
+        "avg": 107.51973014859638,
+        "min": 3.639024,
+        "med": 103.44101599999999
+      },
+      "http_req_duration{operation:collaboration}": {
+        "max": 492.006107,
+        "p(95)": 300.7121745,
+        "p(99)": 363.7070119,
+        "avg": 199.15960773717325,
+        "min": 4.343102,
+        "med": 192.7449895
+      },
+      "http_req_duration{operation:history}": {
+        "max": 313.362104,
+        "p(95)": 184.26519125,
+        "p(99)": 216.02641704999996,
+        "avg": 114.7203793852854,
+        "min": 2.8571,
+        "med": 108.7140735
+      },
+      "http_req_duration{operation:create}": {
+        "max": 281.621857,
+        "p(95)": 179.80374125,
+        "p(99)": 222.05841804999997,
+        "avg": 108.21704251839347,
+        "min": 2.941069,
+        "med": 102.6016365
+      }
+    },
+    "resources": {
+      "backend": {
+        "cpu_quota_avg_pct": 71.58,
+        "cpu_quota_max_pct": 86.33,
+        "memory_max_mib": 62.48,
+        "memory_limit_pct_max": 12.2
+      },
+      "postgres": {
+        "cpu_quota_avg_pct": 14.714444444444444,
+        "cpu_quota_max_pct": 19.275,
+        "memory_max_mib": 120.4,
+        "memory_limit_pct_max": 11.76
+      },
+      "frontend": {
+        "cpu_quota_avg_pct": 11.598888888888888,
+        "cpu_quota_max_pct": 14.19,
+        "memory_max_mib": 10.53,
+        "memory_limit_pct_max": 8.22
+      },
+      "k6": {
+        "cpu_quota_avg_pct": 22.30375,
+        "cpu_quota_max_pct": 27.49,
+        "memory_max_mib": 32.02,
+        "memory_limit_pct_max": 12.509999999999998
+      }
+    },
+    "db_connections_max": 12.0,
+    "db_limit": 100.0,
+    "source": "scale-20261222-193152",
+    "mode": "fixed",
+    "nodes": 1,
+    "vus": 50,
+    "backend_cpu_total": 2.0,
+    "backend_cpu_avg_cores": 1.4316,
+    "backend_cpu_quota_pct": 71.58
+  },
+  {
+    "run": "fixed-n1-r1-vu100",
+    "status": {
+      "status": "completed"
+    },
+    "duration_ms": {
+      "avg": 311.7157052519843,
+      "min": 3.287647,
+      "med": 299.920438,
+      "max": 723.336043,
+      "p(95)": 499.5323301999999,
+      "p(99)": 588.0734883599994
+    },
+    "rps": 273.8007200756565,
+    "requests": 8437,
+    "error_rate": 0,
+    "server_error_rate": 0,
+    "invalid_rate": 0,
+    "operation_duration_ms": {
+      "http_req_duration{operation:collaboration}": {
+        "med": 421.541519,
+        "max": 723.336043,
+        "p(95)": 571.4226692,
+        "p(99)": 632.10574468,
+        "avg": 414.4911102859181,
+        "min": 8.074825
+      },
+      "http_req_duration{operation:history}": {
+        "p(99)": 483.46907608000026,
+        "avg": 293.37119431199574,
+        "min": 5.944473,
+        "med": 290.095335,
+        "max": 604.91849,
+        "p(95)": 410.66160659999997
+      },
+      "http_req_duration{operation:create}": {
+        "avg": 274.6938975282126,
+        "min": 3.287647,
+        "med": 277.140811,
+        "max": 500.877032,
+        "p(95)": 394.85395119999987,
+        "p(99)": 434.75532868
+      },
+      "http_req_duration{operation:list}": {
+        "avg": 264.4522844248466,
+        "min": 9.380562,
+        "med": 260.505815,
+        "max": 527.329898,
+        "p(95)": 388.32134959999996,
+        "p(99)": 428.3668360000003
+      }
+    },
+    "resources": {
+      "backend": {
+        "cpu_quota_avg_pct": 66.309,
+        "cpu_quota_max_pct": 83.18,
+        "memory_max_mib": 64.53,
+        "memory_limit_pct_max": 12.6
+      },
+      "postgres": {
+        "cpu_quota_avg_pct": 14.933499999999999,
+        "cpu_quota_max_pct": 18.85,
+        "memory_max_mib": 120.8,
+        "memory_limit_pct_max": 11.8
+      },
+      "frontend": {
+        "cpu_quota_avg_pct": 10.61,
+        "cpu_quota_max_pct": 15.439999999999998,
+        "memory_max_mib": 11.3,
+        "memory_limit_pct_max": 8.83
+      },
+      "k6": {
+        "cpu_quota_avg_pct": 23.78,
+        "cpu_quota_max_pct": 26.170000000000005,
+        "memory_max_mib": 48.36,
+        "memory_limit_pct_max": 18.89
+      }
+    },
+    "db_connections_max": 12.0,
+    "db_limit": 100.0,
+    "source": "scale-20261222-193152",
+    "mode": "fixed",
+    "nodes": 1,
+    "vus": 100,
+    "backend_cpu_total": 2.0,
+    "backend_cpu_avg_cores": 1.3261800000000001,
+    "backend_cpu_quota_pct": 66.30900000000001
+  },
+  {
+    "run": "fixed-n2-r1-vu10",
+    "status": {
+      "status": "completed"
+    },
+    "duration_ms": {
+      "p(95)": 24.565541,
+      "p(99)": 50.33532340000072,
+      "avg": 9.452683906193998,
+      "min": 2.564918,
+      "med": 6.56985,
+      "max": 164.582568
+    },
+    "rps": 166.26327472045753,
+    "requests": 5021,
+    "error_rate": 0,
+    "server_error_rate": 0,
+    "invalid_rate": 0,
+    "operation_duration_ms": {
+      "http_req_duration{operation:create}": {
+        "avg": 7.19057884382471,
+        "min": 2.57063,
+        "med": 5.116742,
+        "max": 84.473432,
+        "p(95)": 16.759532799999995,
+        "p(99)": 29.52112982000001
+      },
+      "http_req_duration{operation:collaboration}": {
+        "avg": 14.913099690039841,
+        "min": 3.728279,
+        "med": 11.022369,
+        "max": 164.582568,
+        "p(95)": 33.216999299999976,
+        "p(99)": 57.89743554000002
+      },
+      "http_req_duration{operation:list}": {
+        "avg": 7.745080262151395,
+        "min": 2.564918,
+        "med": 5.623401,
+        "max": 98.114538,
+        "p(95)": 16.270474499999988,
+        "p(99)": 53.76109516
+      },
+      "http_req_duration{operation:history}": {
+        "avg": 7.966906031075686,
+        "min": 2.618755,
+        "med": 5.649839,
+        "max": 98.7151,
+        "p(95)": 18.629073799999983,
+        "p(99)": 32.99392316000002
+      }
+    },
+    "resources": {
+      "backend": {
+        "cpu_quota_avg_pct": 49.48444444444444,
+        "cpu_quota_max_pct": 72.87,
+        "memory_max_mib": 58.5,
+        "memory_limit_pct_max": 22.85
+      },
+      "postgres": {
+        "cpu_quota_avg_pct": 10.562777777777779,
+        "cpu_quota_max_pct": 14.23,
+        "memory_max_mib": 104.0,
+        "memory_limit_pct_max": 10.16
+      },
+      "frontend": {
+        "cpu_quota_avg_pct": 8.525555555555556,
+        "cpu_quota_max_pct": 10.86,
+        "memory_max_mib": 9.973,
+        "memory_limit_pct_max": 7.79
+      },
+      "k6": {
+        "cpu_quota_avg_pct": 15.35625,
+        "cpu_quota_max_pct": 18.4,
+        "memory_max_mib": 18.59,
+        "memory_limit_pct_max": 7.26
+      }
+    },
+    "db_connections_max": 13.0,
+    "db_limit": 100.0,
+    "source": "scale-20261222-193152",
+    "mode": "fixed",
+    "nodes": 2,
+    "vus": 10,
+    "backend_cpu_total": 2.0,
+    "backend_cpu_avg_cores": 0.9171888888888888,
+    "backend_cpu_quota_pct": 45.85944444444444
+  },
+  {
+    "run": "fixed-n2-r1-vu50",
+    "status": {
+      "status": "aborted",
+      "reason": "Safety stop (15s sustained): backend: CPU >95% quota"
+    },
+    "duration_ms": {
+      "avg": 97.88982516893714,
+      "min": 2.595971,
+      "med": 78.267838,
+      "max": 783.137765,
+      "p(95)": 247.21556675,
+      "p(99)": 433.0776266099999
+    },
+    "rps": 336.77946063217854,
+    "requests": 5872,
+    "error_rate": 0,
+    "server_error_rate": 0,
+    "invalid_rate": 0,
+    "operation_duration_ms": {
+      "http_req_duration{operation:collaboration}": {
+        "p(95)": 325.3784630999996,
+        "p(99)": 608.3787247999995,
+        "avg": 145.53937397070862,
+        "min": 4.490094,
+        "med": 128.37227000000001,
+        "max": 783.137765
+      },
+      "http_req_duration{operation:create}": {
+        "avg": 81.78197300203112,
+        "min": 2.746059,
+        "med": 66.164116,
+        "max": 667.983592,
+        "p(95)": 198.63228220000002,
+        "p(99)": 471.76966728000025
+      },
+      "http_req_duration{operation:list}": {
+        "med": 65.538637,
+        "max": 562.792056,
+        "p(95)": 182.371591,
+        "p(99)": 313.3090622000012,
+        "avg": 77.9223590171115,
+        "min": 3.263373
+      },
+      "http_req_duration{operation:history}": {
+        "avg": 86.36035612354948,
+        "min": 2.595971,
+        "med": 72.074422,
+        "max": 657.150598,
+        "p(95)": 201.44195219999997,
+        "p(99)": 359.4289300399995
+      }
+    },
+    "resources": {
+      "backend": {
+        "cpu_quota_avg_pct": 102.05,
+        "cpu_quota_max_pct": 104.90000000000002,
+        "memory_max_mib": 61.85,
+        "memory_limit_pct_max": 24.16
+      },
+      "postgres": {
+        "cpu_quota_avg_pct": 25.537,
+        "cpu_quota_max_pct": 28.98,
+        "memory_max_mib": 123.6,
+        "memory_limit_pct_max": 12.07
+      },
+      "frontend": {
+        "cpu_quota_avg_pct": 14.868,
+        "cpu_quota_max_pct": 18.5,
+        "memory_max_mib": 10.58,
+        "memory_limit_pct_max": 8.26
+      },
+      "k6": {
+        "cpu_quota_avg_pct": 33.9325,
+        "cpu_quota_max_pct": 39.64,
+        "memory_max_mib": 32.59,
+        "memory_limit_pct_max": 12.73
+      }
+    },
+    "db_connections_max": 22.0,
+    "db_limit": 100.0,
+    "source": "scale-20261222-193152",
+    "mode": "fixed",
+    "nodes": 2,
+    "vus": 50,
+    "backend_cpu_total": 2.0,
+    "backend_cpu_avg_cores": 1.9730999999999999,
+    "backend_cpu_quota_pct": 98.65499999999999
+  },
+  {
+    "run": "fixed-n3-r1-vu10",
+    "status": {
+      "status": "completed"
+    },
+    "duration_ms": {
+      "med": 6.623963,
+      "max": 118.40544,
+      "p(95)": 21.71573459999999,
+      "p(99)": 52.176277839999884,
+      "avg": 9.08522243953447,
+      "min": 2.585225
+    },
+    "rps": 167.05349045952528,
+    "requests": 5069,
+    "error_rate": 0,
+    "server_error_rate": 0,
+    "invalid_rate": 0,
+    "operation_duration_ms": {
+      "http_req_duration{operation:collaboration}": {
+        "min": 4.024057,
+        "med": 11.149994,
+        "max": 118.40544,
+        "p(95)": 30.64684370000001,
+        "p(99)": 56.343609999999806,
+        "avg": 14.046391971586413
+      },
+      "http_req_duration{operation:list}": {
+        "p(99)": 55.73899519999997,
+        "avg": 7.50504511681137,
+        "min": 2.846766,
+        "med": 5.612836,
+        "max": 88.497188,
+        "p(95)": 14.651507700000002
+      },
+      "http_req_duration{operation:history}": {
+        "p(99)": 55.76407067999983,
+        "avg": 7.9498708966061455,
+        "min": 2.660601,
+        "med": 5.785669,
+        "max": 86.164679,
+        "p(95)": 17.360932300000005
+      },
+      "http_req_duration{operation:create}": {
+        "p(95)": 14.1712143,
+        "p(99)": 33.166686879999965,
+        "avg": 6.844209012628264,
+        "min": 2.585225,
+        "med": 5.318756,
+        "max": 66.681364
+      }
+    },
+    "resources": {
+      "backend": {
+        "cpu_quota_avg_pct": 46.839999999999996,
+        "cpu_quota_max_pct": 79.15500000000002,
+        "memory_max_mib": 69.71,
+        "memory_limit_pct_max": 40.85
+      },
+      "postgres": {
+        "cpu_quota_avg_pct": 10.894444444444444,
+        "cpu_quota_max_pct": 13.84,
+        "memory_max_mib": 111.1,
+        "memory_limit_pct_max": 10.85
+      },
+      "frontend": {
+        "cpu_quota_avg_pct": 8.944444444444443,
+        "cpu_quota_max_pct": 15.049999999999999,
+        "memory_max_mib": 9.734,
+        "memory_limit_pct_max": 7.6
+      },
+      "k6": {
+        "cpu_quota_avg_pct": 13.466249999999999,
+        "cpu_quota_max_pct": 14.57,
+        "memory_max_mib": 18.69,
+        "memory_limit_pct_max": 7.3
+      }
+    },
+    "db_connections_max": 16.0,
+    "db_limit": 100.0,
+    "source": "scale-20261222-194628",
+    "mode": "fixed",
+    "nodes": 3,
+    "vus": 10,
+    "backend_cpu_total": 2.0,
+    "backend_cpu_avg_cores": 0.9166666666666666,
+    "backend_cpu_quota_pct": 45.83333333333333
+  },
+  {
+    "run": "fixed-n3-r1-vu50",
+    "status": {
+      "status": "aborted",
+      "reason": "Safety stop (15s sustained): backend: CPU >95% quota"
+    },
+    "duration_ms": {
+      "p(95)": 270.47614925,
+      "p(99)": 413.9324011499993,
+      "avg": 80.51253620857908,
+      "min": 2.463233,
+      "med": 50.785575,
+      "max": 661.084209
+    },
+    "rps": 382.3040117828096,
+    "requests": 8136,
+    "error_rate": 0,
+    "server_error_rate": 0,
+    "invalid_rate": 0,
+    "operation_duration_ms": {
+      "http_req_duration{operation:history}": {
+        "p(95)": 228.55763899999997,
+        "p(99)": 322.51755764000006,
+        "avg": 70.95281255593878,
+        "min": 2.463233,
+        "med": 46.836394,
+        "max": 490.25638
+      },
+      "http_req_duration{operation:list}": {
+        "avg": 67.601432050864,
+        "min": 3.05905,
+        "med": 43.538422,
+        "max": 503.144173,
+        "p(95)": 227.4734441999998,
+        "p(99)": 305.60050559999996
+      },
+      "http_req_duration{operation:collaboration}": {
+        "avg": 118.51488052773686,
+        "min": 4.503665,
+        "med": 79.041453,
+        "max": 661.084209,
+        "p(95)": 363.61101019999927,
+        "p(99)": 504.7883045199998
+      },
+      "http_req_duration{operation:create}": {
+        "p(95)": 226.19556419999995,
+        "p(99)": 320.91516329999985,
+        "avg": 64.95878000538156,
+        "min": 2.488576,
+        "med": 40.8649985,
+        "max": 538.095174
+      }
+    },
+    "resources": {
+      "backend": {
+        "cpu_quota_avg_pct": 102.8675,
+        "cpu_quota_max_pct": 108.35999999999999,
+        "memory_max_mib": 62.19,
+        "memory_limit_pct_max": 36.44
+      },
+      "postgres": {
+        "cpu_quota_avg_pct": 26.914166666666667,
+        "cpu_quota_max_pct": 32.99,
+        "memory_max_mib": 166.7,
+        "memory_limit_pct_max": 16.28
+      },
+      "frontend": {
+        "cpu_quota_avg_pct": 18.970000000000002,
+        "cpu_quota_max_pct": 26.649999999999995,
+        "memory_max_mib": 10.32,
+        "memory_limit_pct_max": 8.06
+      },
+      "k6": {
+        "cpu_quota_avg_pct": 33.212,
+        "cpu_quota_max_pct": 36.45,
+        "memory_max_mib": 34.18,
+        "memory_limit_pct_max": 13.350000000000001
+      }
+    },
+    "db_connections_max": 32.0,
+    "db_limit": 100.0,
+    "source": "scale-20261222-194628",
+    "mode": "fixed",
+    "nodes": 3,
+    "vus": 50,
+    "backend_cpu_total": 2.0,
+    "backend_cpu_avg_cores": 1.9761833333333334,
+    "backend_cpu_quota_pct": 98.80916666666667
+  },
+  {
+    "run": "added-n2-r1-vu10",
+    "status": {
+      "status": "completed"
+    },
+    "duration_ms": {
+      "p(95)": 23.744156600000007,
+      "p(99)": 38.49730760000004,
+      "avg": 9.196758514965282,
+      "min": 2.507016,
+      "med": 6.715933,
+      "max": 86.281472
+    },
+    "rps": 167.15139684363496,
+    "requests": 5045,
+    "error_rate": 0,
+    "server_error_rate": 0,
+    "invalid_rate": 0,
+    "operation_duration_ms": {
+      "http_req_duration{operation:list}": {
+        "p(99)": 24.15396460000001,
+        "avg": 7.046333803330696,
+        "min": 2.782785,
+        "med": 5.455603,
+        "max": 44.618035,
+        "p(95)": 15.837517
+      },
+      "http_req_duration{operation:history}": {
+        "max": 69.903355,
+        "p(95)": 16.860272,
+        "p(99)": 24.609213000000103,
+        "avg": 7.454630386201426,
+        "min": 2.62632,
+        "med": 5.840659
+      },
+      "http_req_duration{operation:create}": {
+        "med": 5.405054,
+        "max": 47.0306,
+        "p(95)": 18.451869,
+        "p(99)": 27.262963000000017,
+        "avg": 7.392678811260907,
+        "min": 2.507016
+      },
+      "http_req_duration{operation:collaboration}": {
+        "p(99)": 46.96740200000028,
+        "avg": 14.897687027755758,
+        "min": 4.263576,
+        "med": 11.544822,
+        "max": 86.281472,
+        "p(95)": 34.33308
+      }
+    },
+    "resources": {
+      "backend": {
+        "cpu_quota_avg_pct": 17.959,
+        "cpu_quota_max_pct": 24.485,
+        "memory_max_mib": 58.6,
+        "memory_limit_pct_max": 11.45
+      },
+      "postgres": {
+        "cpu_quota_avg_pct": 8.5385,
+        "cpu_quota_max_pct": 12.11,
+        "memory_max_mib": 104.3,
+        "memory_limit_pct_max": 10.18
+      },
+      "frontend": {
+        "cpu_quota_avg_pct": 7.167,
+        "cpu_quota_max_pct": 9.94,
+        "memory_max_mib": 9.867,
+        "memory_limit_pct_max": 7.71
+      },
+      "k6": {
+        "cpu_quota_avg_pct": 12.427777777777777,
+        "cpu_quota_max_pct": 17.49,
+        "memory_max_mib": 18.28,
+        "memory_limit_pct_max": 7.139999999999999
+      }
+    },
+    "db_connections_max": 13.0,
+    "db_limit": 100.0,
+    "source": "scale-20261222-193826",
+    "mode": "added",
+    "nodes": 2,
+    "vus": 10,
+    "backend_cpu_total": 4,
+    "backend_cpu_avg_cores": 0.69909,
+    "backend_cpu_quota_pct": 17.477249999999998
+  },
+  {
+    "run": "added-n2-r1-vu50",
+    "status": {
+      "status": "completed"
+    },
+    "duration_ms": {
+      "med": 41.15123,
+      "max": 247.856167,
+      "p(95)": 120.47075159999991,
+      "p(99)": 166.88875984,
+      "avg": 48.87327029475983,
+      "min": 2.63806
+    },
+    "rps": 501.0155398210786,
+    "requests": 15209,
+    "error_rate": 0,
+    "server_error_rate": 0,
+    "invalid_rate": 0,
+    "operation_duration_ms": {
+      "http_req_duration{operation:history}": {
+        "avg": 42.67191580536545,
+        "min": 2.773996,
+        "med": 38.7548225,
+        "max": 173.691751,
+        "p(95)": 93.96055999999999,
+        "p(99)": 120.49231940999998
+      },
+      "http_req_duration{operation:list}": {
+        "p(99)": 103.52437996999996,
+        "avg": 36.99601724329304,
+        "min": 2.889629,
+        "med": 33.46064,
+        "max": 170.568007,
+        "p(95)": 82.52792174999996
+      },
+      "http_req_duration{operation:create}": {
+        "med": 33.2094945,
+        "max": 182.721656,
+        "p(95)": 88.70430119999997,
+        "p(99)": 128.30840172,
+        "avg": 37.901124938979564,
+        "min": 2.63806
+      },
+      "http_req_duration{operation:collaboration}": {
+        "max": 247.856167,
+        "p(95)": 161.03876019999998,
+        "p(99)": 199.21519465999992,
+        "avg": 77.93556144055778,
+        "min": 4.409483,
+        "med": 73.5875835
+      }
+    },
+    "resources": {
+      "backend": {
+        "cpu_quota_avg_pct": 57.032,
+        "cpu_quota_max_pct": 75.255,
+        "memory_max_mib": 61.81,
+        "memory_limit_pct_max": 12.07
+      },
+      "postgres": {
+        "cpu_quota_avg_pct": 25.878,
+        "cpu_quota_max_pct": 31.365,
+        "memory_max_mib": 149.9,
+        "memory_limit_pct_max": 14.64
+      },
+      "frontend": {
+        "cpu_quota_avg_pct": 16.951,
+        "cpu_quota_max_pct": 20.87,
+        "memory_max_mib": 10.24,
+        "memory_limit_pct_max": 8.0
+      },
+      "k6": {
+        "cpu_quota_avg_pct": 34.760000000000005,
+        "cpu_quota_max_pct": 41.02,
+        "memory_max_mib": 36.21,
+        "memory_limit_pct_max": 14.14
+      }
+    },
+    "db_connections_max": 22.0,
+    "db_limit": 100.0,
+    "source": "scale-20261222-193826",
+    "mode": "added",
+    "nodes": 2,
+    "vus": 50,
+    "backend_cpu_total": 4,
+    "backend_cpu_avg_cores": 2.23743,
+    "backend_cpu_quota_pct": 55.93575
+  },
+  {
+    "run": "added-n2-r1-vu100",
+    "status": {
+      "status": "completed"
+    },
+    "duration_ms": {
+      "p(99)": 315.78708068000003,
+      "avg": 137.21798209970797,
+      "min": 3.035389,
+      "med": 130.843231,
+      "max": 415.344548,
+      "p(95)": 245.27755699999997
+    },
+    "rps": 528.3918753914587,
+    "requests": 16117,
+    "error_rate": 0,
+    "server_error_rate": 0,
+    "invalid_rate": 0,
+    "operation_duration_ms": {
+      "http_req_duration{operation:history}": {
+        "avg": 125.8364918659718,
+        "min": 3.208336,
+        "med": 124.11889,
+        "max": 354.65223,
+        "p(95)": 204.1295068,
+        "p(99)": 240.51893819999995
+      },
+      "http_req_duration{operation:list}": {
+        "avg": 118.01478394589277,
+        "min": 3.217651,
+        "med": 116.234396,
+        "max": 281.925134,
+        "p(95)": 194.7619692,
+        "p(99)": 230.28971151999997
+      },
+      "http_req_duration{operation:collaboration}": {
+        "max": 415.344548,
+        "p(95)": 304.3927928,
+        "p(99)": 358.9571583199998,
+        "avg": 186.2301030752051,
+        "min": 4.953918,
+        "med": 181.611263
+      },
+      "http_req_duration{operation:create}": {
+        "p(99)": 254.53443695999962,
+        "avg": 118.82385370464146,
+        "min": 4.286311,
+        "med": 115.630957,
+        "max": 350.355908,
+        "p(95)": 202.3541588
+      }
+    },
+    "resources": {
+      "backend": {
+        "cpu_quota_avg_pct": 53.7585,
+        "cpu_quota_max_pct": 75.295,
+        "memory_max_mib": 74.71,
+        "memory_limit_pct_max": 14.59
+      },
+      "postgres": {
+        "cpu_quota_avg_pct": 28.53,
+        "cpu_quota_max_pct": 33.42,
+        "memory_max_mib": 152.2,
+        "memory_limit_pct_max": 14.859999999999998
+      },
+      "frontend": {
+        "cpu_quota_avg_pct": 18.215,
+        "cpu_quota_max_pct": 25.94,
+        "memory_max_mib": 11.67,
+        "memory_limit_pct_max": 9.12
+      },
+      "k6": {
+        "cpu_quota_avg_pct": 38.69875,
+        "cpu_quota_max_pct": 42.6,
+        "memory_max_mib": 52.67,
+        "memory_limit_pct_max": 20.57
+      }
+    },
+    "db_connections_max": 22.0,
+    "db_limit": 100.0,
+    "source": "scale-20261222-193826",
+    "mode": "added",
+    "nodes": 2,
+    "vus": 100,
+    "backend_cpu_total": 4,
+    "backend_cpu_avg_cores": 2.15732,
+    "backend_cpu_quota_pct": 53.933
+  },
+  {
+    "run": "added-n3-r1-vu10",
+    "status": {
+      "status": "completed"
+    },
+    "duration_ms": {
+      "med": 9.119787,
+      "max": 100.65897,
+      "p(95)": 30.97267,
+      "p(99)": 48.113763,
+      "avg": 12.192073022495318,
+      "min": 2.638459
+    },
+    "rps": 158.85479118372788,
+    "requests": 4801,
+    "error_rate": 0,
+    "server_error_rate": 0,
+    "invalid_rate": 0,
+    "operation_duration_ms": {
+      "http_req_duration{operation:list}": {
+        "avg": 9.246077254999978,
+        "min": 2.907139,
+        "med": 7.340911500000001,
+        "max": 70.508924,
+        "p(95)": 20.30965385,
+        "p(99)": 32.845327329999996
+      },
+      "http_req_duration{operation:history}": {
+        "max": 78.864439,
+        "p(95)": 22.37215825,
+        "p(99)": 33.327261199999995,
+        "avg": 10.014939985000007,
+        "min": 2.760601,
+        "med": 8.192690500000001
+      },
+      "http_req_duration{operation:create}": {
+        "med": 7.5317215,
+        "max": 71.288056,
+        "p(95)": 21.900443249999995,
+        "p(99)": 35.59140647,
+        "avg": 9.60541773833334,
+        "min": 2.638459
+      },
+      "http_req_duration{operation:collaboration}": {
+        "p(95)": 43.2931951,
+        "p(99)": 59.80610126,
+        "avg": 19.908875384166684,
+        "min": 4.342306,
+        "med": 16.579497,
+        "max": 100.65897
+      }
+    },
+    "resources": {
+      "backend": {
+        "cpu_quota_avg_pct": 15.995000000000001,
+        "cpu_quota_max_pct": 20.395,
+        "memory_max_mib": 58.25,
+        "memory_limit_pct_max": 11.38
+      },
+      "postgres": {
+        "cpu_quota_avg_pct": 14.100555555555555,
+        "cpu_quota_max_pct": 19.29,
+        "memory_max_mib": 111.3,
+        "memory_limit_pct_max": 10.87
+      },
+      "frontend": {
+        "cpu_quota_avg_pct": 10.147777777777778,
+        "cpu_quota_max_pct": 14.679999999999998,
+        "memory_max_mib": 9.848,
+        "memory_limit_pct_max": 7.690000000000001
+      },
+      "k6": {
+        "cpu_quota_avg_pct": 17.985,
+        "cpu_quota_max_pct": 21.77,
+        "memory_max_mib": 18.21,
+        "memory_limit_pct_max": 7.12
+      }
+    },
+    "db_connections_max": 16.0,
+    "db_limit": 100.0,
+    "source": "scale-20261222-194228",
+    "mode": "added",
+    "nodes": 3,
+    "vus": 10,
+    "backend_cpu_total": 6,
+    "backend_cpu_avg_cores": 0.9649444444444444,
+    "backend_cpu_quota_pct": 16.082407407407405
+  },
+  {
+    "run": "added-n3-r1-vu50",
+    "status": {
+      "status": "completed"
+    },
+    "duration_ms": {
+      "avg": 31.83949469491059,
+      "min": 2.625907,
+      "med": 24.345343,
+      "max": 239.954782,
+      "p(95)": 82.59716139999999,
+      "p(99)": 125.48114951999985
+    },
+    "rps": 604.2901298466377,
+    "requests": 18293,
+    "error_rate": 0,
+    "server_error_rate": 0,
+    "invalid_rate": 0,
+    "operation_duration_ms": {
+      "http_req_duration{operation:list}": {
+        "avg": 25.844136739339575,
+        "min": 3.084179,
+        "med": 20.047423,
+        "max": 170.523409,
+        "p(95)": 64.91981419999999,
+        "p(99)": 94.01668279999986
+      },
+      "http_req_duration{operation:collaboration}": {
+        "min": 4.55925,
+        "med": 42.859705,
+        "max": 239.954782,
+        "p(95)": 112.71270959999998,
+        "p(99)": 157.32299715999983,
+        "avg": 49.556043547780554
+      },
+      "http_req_duration{operation:create}": {
+        "avg": 24.807345274218267,
+        "min": 2.625907,
+        "med": 19.0435,
+        "max": 150.177017,
+        "p(95)": 62.63466719999998,
+        "p(99)": 92.73794459999993
+      },
+      "http_req_duration{operation:history}": {
+        "min": 2.760235,
+        "med": 21.571785,
+        "max": 171.731807,
+        "p(95)": 68.21016579999996,
+        "p(99)": 103.18058195999997,
+        "avg": 27.15661354122011
+      }
+    },
+    "resources": {
+      "backend": {
+        "cpu_quota_avg_pct": 45.922,
+        "cpu_quota_max_pct": 65.615,
+        "memory_max_mib": 60.41,
+        "memory_limit_pct_max": 11.8
+      },
+      "postgres": {
+        "cpu_quota_avg_pct": 32.1365,
+        "cpu_quota_max_pct": 40.97,
+        "memory_max_mib": 175.3,
+        "memory_limit_pct_max": 17.12
+      },
+      "frontend": {
+        "cpu_quota_avg_pct": 19.524,
+        "cpu_quota_max_pct": 23.9,
+        "memory_max_mib": 10.48,
+        "memory_limit_pct_max": 8.19
+      },
+      "k6": {
+        "cpu_quota_avg_pct": 45.0325,
+        "cpu_quota_max_pct": 47.48,
+        "memory_max_mib": 37.96,
+        "memory_limit_pct_max": 14.829999999999998
+      }
+    },
+    "db_connections_max": 32.0,
+    "db_limit": 100.0,
+    "source": "scale-20261222-194228",
+    "mode": "added",
+    "nodes": 3,
+    "vus": 50,
+    "backend_cpu_total": 6,
+    "backend_cpu_avg_cores": 2.71205,
+    "backend_cpu_quota_pct": 45.200833333333335
+  },
+  {
+    "run": "added-n3-r1-vu100",
+    "status": {
+      "status": "completed"
+    },
+    "duration_ms": {
+      "avg": 95.28162680369543,
+      "min": 2.934087,
+      "med": 83.029163,
+      "max": 455.438025,
+      "p(95)": 210.4038724,
+      "p(99)": 265.4284991600001
+    },
+    "rps": 681.0745402265404,
+    "requests": 20677,
+    "error_rate": 0,
+    "server_error_rate": 0,
+    "invalid_rate": 0,
+    "operation_duration_ms": {
+      "http_req_duration{operation:create}": {
+        "p(95)": 187.58415179999983,
+        "p(99)": 234.3823713199998,
+        "avg": 83.90429803811173,
+        "min": 3.140016,
+        "med": 72.576247,
+        "max": 330.775229
+      },
+      "http_req_duration{operation:history}": {
+        "avg": 85.82078816037938,
+        "min": 2.934087,
+        "med": 74.380711,
+        "max": 295.249997,
+        "p(95)": 188.09188979999996,
+        "p(99)": 233.8546655599999
+      },
+      "http_req_duration{operation:collaboration}": {
+        "avg": 128.81666424201993,
+        "min": 6.018486,
+        "med": 117.401979,
+        "max": 455.438025,
+        "p(95)": 251.52763399999995,
+        "p(99)": 307.375119
+      },
+      "http_req_duration{operation:list}": {
+        "max": 292.13142,
+        "p(95)": 183.35733399999987,
+        "p(99)": 230.61938903999996,
+        "avg": 82.60251641671522,
+        "min": 3.177614,
+        "med": 71.808085
+      }
+    },
+    "resources": {
+      "backend": {
+        "cpu_quota_avg_pct": 49.2775,
+        "cpu_quota_max_pct": 64.235,
+        "memory_max_mib": 75.37,
+        "memory_limit_pct_max": 14.719999999999999
+      },
+      "postgres": {
+        "cpu_quota_avg_pct": 36.061,
+        "cpu_quota_max_pct": 42.525,
+        "memory_max_mib": 178.2,
+        "memory_limit_pct_max": 17.4
+      },
+      "frontend": {
+        "cpu_quota_avg_pct": 20.721999999999998,
+        "cpu_quota_max_pct": 25.120000000000005,
+        "memory_max_mib": 11.89,
+        "memory_limit_pct_max": 9.29
+      },
+      "k6": {
+        "cpu_quota_avg_pct": 46.72625,
+        "cpu_quota_max_pct": 51.53,
+        "memory_max_mib": 54.93,
+        "memory_limit_pct_max": 21.46
+      }
+    },
+    "db_connections_max": 32.0,
+    "db_limit": 100.0,
+    "source": "scale-20261222-194228",
+    "mode": "added",
+    "nodes": 3,
+    "vus": 100,
+    "backend_cpu_total": 6,
+    "backend_cpu_avg_cores": 2.76436,
+    "backend_cpu_quota_pct": 46.07266666666667
+  }
+]

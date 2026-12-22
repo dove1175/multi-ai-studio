@@ -99,12 +99,12 @@ function CourtActors({progress,appointments,order,blocked,selected,onSelect,redu
         aria-description={identity.name+' · '+identity.account+' · '+stateLabel}
         aria-pressed={selected===actor.id}
         style={{left,top,zIndex:moving?12:5}} onClick={()=>onSelect(actor.id)}
-        title={actor.name+' · '+identity.name+' · '+identity.account+'\n'+(item?.model_name||'mock-v1')}>
+        title={actor.name+' · '+identity.name+' · '+identity.account+'\n'+(item?.model_name||'모델 미선택')}>
         <span className="actor-sprite"><CourtFigure actor={actor} state={moving?'walk':!inside?'rest':pose.state} clock={clock}
           facing={moving&&inside?'back':visual.actor===actor.id&&visual.phase!=='return'?'back':'front'}/></span>
         <span className="actor-nameplate"><span className="actor-office">{number>=0&&<b>{String(number+1).padStart(2,'0')}</b>}{actor.name}
           {(actual==='error'||actual==='departed')&&<i aria-hidden="true">!</i>}</span>
-          <span className="actor-model" title={item?.model_name}>{identity.name} · {item?.model_name}<em className={item?.provider_id.startsWith('timely')?'school-tag':'personal-tag'}>
+          <span className="actor-model" title={item?.model_name}>{identity.name} · {item?.model_name||'모델 미선택'}<em className={item?.provider_id.startsWith('timely')?'school-tag':'personal-tag'}>
             {item?.provider_id.startsWith('timely')?'학교':item?.provider_id==='mock'?'연습':'개인'}</em></span>
           <span className="actor-state">{stateLabel}</span>
         </span>

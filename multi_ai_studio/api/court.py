@@ -4,7 +4,7 @@ from dataclasses import replace
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from pydantic import Field, model_validator
 
 from multi_ai_studio.api.court_progress import stream_execution
@@ -43,6 +43,7 @@ class CourtPayload(PublicModel):
 
 
 class MeetingRequest(PublicModel):
+    request_id: UUID | None = None
     prompt: str = Field(min_length=1, max_length=16000, strict=True)
     config_version: int = Field(ge=0, strict=True)
     chatgpt_account_id: UUID | None = None
@@ -136,7 +137,7 @@ def plan(conversation_id: UUID, request: Request):
     return execution_plan(request.app.state.repository.get_court(str(conversation_id)))
 
 
-def prepare_meeting(conversation_id: UUID, payload: MeetingRequest, request: Request):
+def prepare_meeting(conversation_id: UUID, payload: MeetingRequest, request: Request, repository=None):
     config = request.app.state.repository.get_court(str(conversation_id))
     if config.version != payload.config_version:
         raise ConversationConflictError("Court configuration changed; reload before running.")
@@ -162,7 +163,7 @@ def prepare_meeting(conversation_id: UUID, payload: MeetingRequest, request: Req
             str(payload.chatgpt_account_id) if payload.chatgpt_account_id else None,
         )
         settings = replace(settings, chatgpt_account_id=account, require_provider_keys=False)
-    service = build_service(settings, repository=request.app.state.repository,
+    service = build_service(settings, repository=repository if repository is not None else request.app.state.repository,
                             chatgpt_sessions=request.app.state.chatgpt_sessions,
                             provider_ids=providers, metrics=request.app.state.metrics)
     service.usage_account_id = settings.chatgpt_account_id
@@ -181,27 +182,27 @@ def serialize_turn(result):
 
 
 @router.post("/conversations/{conversation_id}/court/meetings", response_model=TurnResponse)
-def meeting(conversation_id: UUID, payload: MeetingRequest, request: Request):
-    room = str(conversation_id)
-    gate = request.app.state.meeting_gate
-    gate.begin(room)
+def meeting(conversation_id: UUID, payload: MeetingRequest, request: Request, response:Response):
+    from multi_ai_studio.api.executions import begin
+    from multi_ai_studio.services.distributed import replay
+    room=str(conversation_id);claim,old,_=begin(request,room,payload,'court',response)
+    if old:return replay(request.app.state.repository,room,old)
+    gate=claim or request.app.state.meeting_gate
+    if not claim:gate.begin(room)
     try:
-        service, agents = prepare_meeting(conversation_id, payload, request)
-        return serialize_turn(service.run_turn(room, payload.prompt, agents))
-    finally:
-        gate.finish(room)
+        service,agents=prepare_meeting(conversation_id,payload,request,claim.scoped if claim else None)
+        return serialize_turn(service.run_turn(room,payload.prompt,agents,**({"cancelled":claim.lost.is_set} if claim else {})))
+    finally:gate.finish(room)
 
-
-@router.post("/conversations/{conversation_id}/court/meetings/stream",
-             responses={200: {"content": {"text/event-stream": {}}}})
+@router.post("/conversations/{conversation_id}/court/meetings/stream",responses={200:{"content":{"text/event-stream":{}}}})
 def meeting_stream(conversation_id: UUID, payload: StreamMeetingRequest, request: Request):
-    room = str(conversation_id)
-    gate = request.app.state.meeting_gate
-    gate.begin(room, payload.request_id)
+    from multi_ai_studio.api.executions import begin,replay_stream
+    room=str(conversation_id);claim,old,request_id=begin(request,room,payload,'court')
+    if old:return replay_stream(request.app.state.repository,room,old,request_id)
+    gate=claim or request.app.state.meeting_gate
+    if not claim:gate.begin(room,payload.request_id)
     try:
-        service, agents = prepare_meeting(conversation_id, payload, request)
-        return stream_execution(request, room, payload.request_id, service, agents,
-                                payload.prompt, gate, serialize_turn)
+        service,agents=prepare_meeting(conversation_id,payload,request,claim.scoped if claim else None)
+        return stream_execution(request,room,payload.request_id,service,agents,payload.prompt,gate,serialize_turn)
     except Exception:
-        gate.finish(room)
-        raise
+        gate.finish(room);raise

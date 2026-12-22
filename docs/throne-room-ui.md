@@ -66,14 +66,14 @@ Gemini/Groq/Mock 고정 모델은 기존 제한을 유지합니다. 학교 모�
 로컬 개발 방법은 기존과 같습니다. 백엔드를 별도 터미널에서 실행한 뒤:
 
 ```bash
-cd /c/Users/KSG/Desktop/portfolio-project/multi-ai-studio/frontend
+cd multi-ai-studio/frontend
 npm run dev
 ```
 
 비밀 환경 파일을 로드하지 않는 프런트엔드 검증과 이미지 빌드:
 
 ```bash
-cd /c/Users/KSG/Desktop/portfolio-project/multi-ai-studio
+cd multi-ai-studio
 npm --prefix frontend test
 npm --prefix frontend run build
 docker build -f frontend/Dockerfile -t multi-ai-studio-frontend:local frontend

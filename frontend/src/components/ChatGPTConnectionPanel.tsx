@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { describeError, isAborted } from '../api';
 import { chatgptApi, type LoginAttempt } from '../chatgptApi';
+import { loadChatGPT } from '../chatgptCapabilities';
 import type { ChatGPTCapabilities, ChatGPTConnection } from '../types';
 
 const USAGE_URL = 'https://chatgpt.com/settings/usage';
@@ -55,23 +56,7 @@ export function ChatGPTConnectionPanel({ onChange, disabled, refreshVersion = 0 
   const refresh = useCallback(async (signal?: AbortSignal, chooseActive = false) => {
     const sequence = ++loadSequence.current;
     try {
-      const current = await chatgptApi.status(signal);
-      let models: ChatGPTCapabilities['models'] = [];
-      const currentAccount = current.accounts.find((account) => account.account_id === current.active_account_id);
-      const ready = !!currentAccount?.connected && currentAccount.plan_usage_enabled
-        && currentAccount.plan_only_confirmed && !currentAccount.usage_blocked;
-      let modelError: string | null = null;
-      if (ready && currentAccount) {
-        try {
-          const catalog = await chatgptApi.models(currentAccount.account_id, signal);
-          if (catalog.account_id !== currentAccount.account_id) throw new Error('Account changed');
-          models = catalog.models;
-        } catch (failure) {
-          if (isAborted(failure)) throw failure;
-          modelError = describeError(failure);
-        }
-      }
-      if (ready && models.length === 0 && !modelError) modelError = '이 계정에서 표시할 수 있는 ChatGPT 모델이 없습니다.';
+      const { connection: current, capabilities, modelError } = await loadChatGPT(signal);
       if (signal?.aborted || sequence !== loadSequence.current) return null;
       setConnection(current);
       if (!initialized.current || chooseActive) {
@@ -80,12 +65,12 @@ export function ChatGPTConnectionPanel({ onChange, disabled, refreshVersion = 0 
       }
       setConfirmed(false);
       setError(modelError);
-      onChange({ accountId: current.active_account_id, models, ready: ready && models.length > 0 });
+      onChange(capabilities);
       return current;
     } catch (failure) {
       if (!isAborted(failure) && sequence === loadSequence.current) {
         setError(describeError(failure));
-        onChange({ accountId: null, models: [], ready: false });
+        onChange({ accountId: null, models: [], ready: false, reason: describeError(failure) });
       }
       return null;
     }

@@ -121,7 +121,7 @@ def run_k6(folder, vus, seconds, phase):
     if previous_container:
         command(["docker", "rm", previous_container], capture_output=True)
     name = f"{folder.name}-{phase}"
-    summary = f"/results/{folder.name}/{phase}.json"
+    summary = f"/results/{folder.relative_to(RESULTS).as_posix()}/{phase}.json"
     args = COMPOSE + ["run", "--no-deps", "-T", "--name", "studio-loadtest-k6",
                       "-e", f"VUS={vus}", "-e", f"DURATION={seconds}s",
                       "-e", f"SUMMARY_PATH={summary}", "k6", "run",

@@ -41,3 +41,11 @@ logs
 *.sqlite*
 .idea
 .vscode
+
+# Shared OAuth encryption keys must stay outside source and image contexts.
+**/*.key
+**/*.pem
+**/credentials.bin
+
+# Local cluster kubeconfig and tools
+k8s/.local

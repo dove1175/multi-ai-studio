@@ -108,6 +108,27 @@ export function useCourtRoom(roomId: string | undefined, chatgpt: ChatGPTCapabil
     (chatgpt.ready && chatgpt.models.some((model)=>model.slug===item.model_name)));
   const blocked=usage?.offices.filter((item)=>item.block).map((item)=>item.office_id)||[];
   const ready=!!court && !!plan && plan.ai_count>0 && plan.config_version===court.version && !dirty && valid && chatgptValid && !selected.some((item)=>blocked.includes(item.office_id));
+  // The first unmet condition of `ready`, in the order the user can fix them.
+  function findBlockReason():string|null {
+    if(!court) return null;
+    const names=(items:Appointment[])=>items.map((item)=>COURT_CHARACTERS.find((actor)=>actor.id===item.office_id)?.name||item.office_id).join(', ');
+    const chatgptReason=chatgpt.reason||'ChatGPT 계정과 모델 목록을 확인하고 있습니다.';
+    const noModel=court.appointments.filter((item)=>!item.model_name.trim());
+    if(noModel.some((item)=>item.provider_id==='chatgpt')&&!chatgpt.ready) return names(noModel)+': '+chatgptReason;
+    if(noModel.length) return names(noModel)+'의 AI 모델을 선택해 주세요.';
+    const noPrompt=court.appointments.filter((item)=>!item.system_prompt.trim());
+    if(noPrompt.length) return names(noPrompt)+'의 역할 프롬프트를 입력해 주세요.';
+    const usesChatGPT=selected.filter((item)=>item.provider_id==='chatgpt');
+    if(usesChatGPT.length&&!chatgpt.ready) return names(usesChatGPT)+': '+chatgptReason;
+    const retired=usesChatGPT.filter((item)=>!chatgpt.models.some((model)=>model.slug===item.model_name));
+    if(retired.length) return names(retired)+'에게 저장된 모델('+retired[0].model_name+')이 현재 계정의 공식 목록에 없습니다. 모델을 다시 선택해 주세요.';
+    if(dirty) return '변경한 관직 설정을 저장하면 회의를 시작할 수 있습니다.';
+    if(!selected.length) return '회의에 참여할 신하를 선택하고 저장해 주세요.';
+    const departed=selected.filter((item)=>blocked.includes(item.office_id));
+    if(departed.length) return names(departed)+'의 사용량 한도가 소진되어 퇴청했습니다. 신하 설정에서 회복을 확인해 주세요.';
+    return ready?null:'회의 호출 계획을 확인하지 못했습니다. 대화방을 다시 열어 주세요.';
+  }
+  const blockReason=findBlockReason();
   async function save() {
     if (!court||!valid) return;
     if(saving.current) return;
@@ -165,7 +186,7 @@ export function useCourtRoom(roomId: string | undefined, chatgpt: ChatGPTCapabil
       method:'POST',credentials:chatgpt.accountId?'same-origin':'omit',body:JSON.stringify({recovery_confirmed:recoveryConfirmed,
         ...(chatgpt.accountId?{chatgpt_account_id:chatgpt.accountId}:{})})});if(result.returned)onEvent({type:'client_clear'});await refreshUsage();return result;});
   }
-  return { court,plan,dirty,error,loading,working,catalogs,catalogLoading,valid,ready,chatgptValid,
+  return { court,plan,dirty,error,loading,working,catalogs,catalogLoading,valid,ready,chatgptValid,blockReason,
     usage,usageError,refreshUsage,blocked,returnOffice,runningOrder,runningAppointments,
     selected,appoint,participate,reorder,save,run,loadModels,
     setAutoSummary:(enabled:boolean)=>{if(court) edit({...court,auto_summary:enabled});} };

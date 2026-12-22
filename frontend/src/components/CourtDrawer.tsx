@@ -60,6 +60,8 @@ export function CourtDrawer({ id,room,chatgpt,disabled,onAccounts }: {
       {item.provider_id.startsWith('timely') && <button className="quiet-button" type="button"
         disabled={!!room.catalogLoading} onClick={()=>void room.loadModels(id,item.provider_id)}>
         {room.catalogLoading?'목록 확인 중…':'학교 모델 목록 조회'}</button>}
+      {item.provider_id==='chatgpt' && !chatgpt.ready && <p className="small-note" role="status">
+        {chatgpt.reason||'ChatGPT 계정과 모델 목록을 확인하고 있습니다.'}</p>}
       {item.provider_id==='chatgpt' && <button className="quiet-button" type="button" onClick={onAccounts}>ChatGPT 계정 연결·모델 확인</button>}
       <div className="account-note"><span className={'account-dot '+(item.provider_id.startsWith('timely')?'school':'personal')}/>
         {identity.account}{item.provider_id.startsWith('timely')?' · 학교 사용량·크레딧 정책 적용':item.provider_id==='chatgpt'?' · 연결한 계정의 구독 이용량 사용':''}

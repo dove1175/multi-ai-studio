@@ -84,6 +84,8 @@ export interface ChatGPTCapabilities {
   accountId: string | null;
   models: ChatGPTModel[];
   ready: boolean;
+  /** Why ChatGPT cannot be used yet, safe to show to the user. */
+  reason?: string;
 }
 
 export const PROVIDERS: ReadonlyArray<{ value: Provider; label: string }> = [

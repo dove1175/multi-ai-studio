@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api, request, describeError, isAborted } from './api';
 import { courtProgressReducer, EMPTY_PROGRESS } from './courtProgress';
+import { loadChatGPT } from './chatgptCapabilities';
 import { useCourtRoom, PREVIEW_COURT, effectiveOrder } from './hooks/useCourtRoom';
 import { AnnalsPanel } from './components/AnnalsPanel';
 import { RoomActions } from './components/RoomActions';
@@ -52,6 +53,19 @@ export default function App() {
   const [progress,dispatch]=useReducer(courtProgressReducer,EMPTY_PROGRESS);
   const onChatGPTChange=useCallback((next:ChatGPTCapabilities)=>setChatgpt(next),[]);
   const room=useCourtRoom(conversation?.conversation_id,chatgpt,dispatch);
+  // The connection panel reports only while it is open. A saved or newly chosen
+  // ChatGPT appointment needs the same status and catalog on the palace screen.
+  const needsChatGPT=!!room.court?.appointments.some((item)=>item.provider_id==='chatgpt');
+  const settingsOpen=panel==='settings', chatgptReady=useRef(false);
+  chatgptReady.current=chatgpt.ready;
+  useEffect(()=>{
+    if(!needsChatGPT||settingsOpen||chatgptReady.current) return;
+    const controller=new AbortController();
+    loadChatGPT(controller.signal).then(({capabilities})=>{if(!controller.signal.aborted)setChatgpt(capabilities);})
+      .catch((failure)=>{if(!isAborted(failure)&&!controller.signal.aborted)
+        setChatgpt({accountId:null,models:[],ready:false,reason:describeError(failure)});});
+    return ()=>controller.abort();
+  },[needsChatGPT,settingsOpen]);
   const lock=useRef(false),listSequence=useRef(0);
   const busy=pending||room.working||room.loading;
   const court=room.court||PREVIEW_COURT;
@@ -151,10 +165,9 @@ export default function App() {
   const workLabel=room.working?(activeName?activeName+' · AI 실행 중':'회의 처리 중')
     :progress.phase==='completed'?'보고 저장 완료':progress.phase==='failed'?'회의 중단':progress.phase==='disconnected'?'연결 확인 필요':'왕의 명령 대기';
   const allMock=court.appointments.filter((item)=>order.includes(item.office_id)).every((item)=>item.provider_id==='mock');
+  const blockReason=conversation&&!busy?room.blockReason:null;
   const commandHelp=!conversation?'왼쪽 + 버튼으로 대화방을 만들거나 기존 대화를 선택하세요.'
     :room.loading?'관직 설정을 불러오고 있습니다.'
-    :room.dirty?'변경한 관직 설정을 저장하면 회의를 시작할 수 있습니다.'
-    :!room.chatgptValid?'계정 설정에서 ChatGPT 연결과 선택 모델을 확인해 주세요.'
     :'선택한 신하만 순서대로 응답합니다. Ctrl + Enter로 시작';
   return <div className="royal-app">
     <header className="royal-header">
@@ -230,11 +243,12 @@ export default function App() {
           onKeyDown={(event)=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();event.currentTarget.form?.requestSubmit();}}}
           placeholder="어떤 일을 논의할까요? 왕의 명령을 내려 주세요."/>
         {room.dirty&&<button className="quiet-button" type="button" disabled={busy||!room.valid} onClick={()=>void room.save()}>설정 저장</button>}
-        <button type="submit" className="start-meeting" disabled={busy||!room.ready||!prompt.trim()}>
+        <button type="submit" className="start-meeting" title={blockReason||undefined} aria-describedby="command-help" disabled={busy||!room.ready||!prompt.trim()}>
           <span>{room.working?'회의 진행 중':'회의 시작'}</span><Icon kind="arrow"/></button>
       </form>
       <div className="command-bottom"><p id="command-help">{error||room.error?<span role="alert" className="command-error">{error||room.error}</span>
-        :notice?<span role="status" className="command-notice">{notice}</span>:commandHelp}</p>
+        :<>{notice&&<span role="status" className="command-notice">{notice} </span>}
+          {blockReason?<span role="status" className="command-reason">{blockReason}</span>:!notice&&commandHelp}</>}</p>
         <span>{prompt.length.toLocaleString('ko-KR')} / 16,000 <i>·</i> {room.plan?'예상 생성 '+room.plan.generation_calls+'회':'명시적 실행만 허용'}</span></div>
     </footer>
   </div>;

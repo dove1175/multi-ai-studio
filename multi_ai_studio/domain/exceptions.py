@@ -90,3 +90,10 @@ class ProviderTimeoutError(ProviderResponseError):
 
 class ProviderConnectionError(ProviderResponseError):
     """The selected provider could not be reached."""
+
+
+class ExecutionConflictError(ConversationConflictError):
+    """Accepted/ambiguous execution; never infer permission to regenerate."""
+    def __init__(self, message="Execution requires review", request_id=None):
+        self.request_id=request_id
+        super().__init__(message)

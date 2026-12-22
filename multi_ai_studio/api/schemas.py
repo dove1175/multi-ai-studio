@@ -26,6 +26,7 @@ class TimelyModelCatalog(PublicModel):
 
 
 class TurnRequest(PublicModel):
+    request_id: UUID | None = None
     prompt: str = Field(min_length=1, max_length=16000, strict=True)
     provider: ProviderName | None = None
     planner_provider: ProviderName | None = None

@@ -5,6 +5,7 @@ from dataclasses import asdict, replace
 from importlib.resources import files
 
 import psycopg
+from psycopg_pool import ConnectionPool, PoolTimeout
 from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
@@ -23,12 +24,44 @@ from multi_ai_studio.domain.usage import UsageCall
 
 
 class PostgresConversationRepository:
-    def __init__(self, settings: PostgresSettings) -> None:
+    def __init__(self, settings: PostgresSettings, *, pool_size: int = 0) -> None:
         self._settings = settings
         self._schema = sql.Identifier(settings.schema_name)
+        self._pool = None
+        if type(pool_size) is not int or not 0 <= pool_size <= 40:
+            raise ValueError("pool_size must be between 0 and 40")
+        if pool_size:
+            self._pool = ConnectionPool(
+                kwargs=dict(host=settings.host, port=settings.port, dbname=settings.database,
+                    user=settings.user, password=settings.password, connect_timeout=settings.connect_timeout,
+                    options="-c timezone=UTC -c statement_timeout=10000 -c lock_timeout=5000", row_factory=dict_row),
+                min_size=min(2, pool_size), max_size=pool_size, max_waiting=40,
+                timeout=settings.connect_timeout, open=False, reconnect_timeout=settings.connect_timeout,
+            )
+            try:
+                self._pool.open(wait=True, timeout=settings.connect_timeout)
+            except (psycopg.Error, PoolTimeout):
+                self._pool.close()
+                raise StorageConnectionError("PostgreSQL 연결 풀을 준비하지 못했습니다.") from None
+
+    def close(self) -> None:
+        if self._pool is not None:
+            self._pool.close()
+
 
     @contextmanager
     def _transaction(self):
+        if self._pool is not None:
+            try:
+                # The pool context commits/rolls back and returns the connection.
+                # Borrow only for DB work, never across AI generation.
+                with self._pool.connection() as connection:
+                    yield connection
+            except PoolTimeout:
+                raise StorageConnectionError("DB 연결 대기 시간이 초과되었습니다.") from None
+            except psycopg.Error:
+                raise StorageTransactionError("DB 트랜잭션 처리에 실패했습니다. 저장 상태를 확인하세요.") from None
+            return
         try:
             connection = psycopg.connect(
                 host=self._settings.host, port=self._settings.port,
@@ -58,6 +91,10 @@ class PostgresConversationRepository:
         with self._transaction() as connection:
             # Serialize additive initialization only; AI requests never hold this lock.
             connection.execute("SELECT pg_advisory_xact_lock(732482001)")
+            # Already current: skip DDL. Its table locks can deadlock with live
+            # writes whenever another instance starts (rolling update, scale-out).
+            if self._schema_version(connection) == 5:
+                return
             connection.execute(sql.SQL(script).format(schema=self._schema), prepare=False)
             migration = files("multi_ai_studio.repositories").joinpath("sql/002_court.sql").read_text(encoding="utf-8")
             connection.execute(sql.SQL(migration).format(schema=self._schema), prepare=False)
@@ -65,13 +102,25 @@ class PostgresConversationRepository:
             connection.execute(sql.SQL(migration).format(schema=self._schema), prepare=False)
             migration = files("multi_ai_studio.repositories").joinpath("sql/004_usage.sql").read_text(encoding="utf-8")
             connection.execute(sql.SQL(migration).format(schema=self._schema), prepare=False)
+            migration = files("multi_ai_studio.repositories").joinpath("sql/005_distributed.sql").read_text(encoding="utf-8")
+            connection.execute(sql.SQL(migration).format(schema=self._schema), prepare=False)
             version = connection.execute(
                 sql.SQL("SELECT max(version) AS version FROM {}.schema_migrations").format(
                     self._schema
                 )
             ).fetchone()["version"]
-            if version != 4:
+            if version != 5:
                 raise StorageTransactionError("지원하지 않는 DB 스키마 버전입니다.")
+
+    def _schema_version(self, connection):
+        table = connection.execute(
+            "SELECT to_regclass(%s) AS name", (self._settings.schema_name + ".schema_migrations",)
+        ).fetchone()["name"]
+        if table is None:
+            return None
+        return connection.execute(
+            sql.SQL("SELECT max(version) AS version FROM {}.schema_migrations").format(self._schema)
+        ).fetchone()["version"]
 
     def record_usage(self, call):
         if call.provider_id == "mock":
@@ -247,7 +296,7 @@ class PostgresConversationRepository:
             return self._snapshot(connection, header)
 
     def append_messages(
-        self, conversation_id: str, messages: tuple[Message, ...], *, expected_version: int,
+        self, conversation_id: str, messages: tuple[Message, ...], *, expected_version: int, execution=None,
     ) -> Conversation:
         messages = tuple(messages)
         if not messages:
@@ -267,6 +316,9 @@ class PostgresConversationRepository:
                 raise ConversationNotFoundError("Conversation does not exist.")
             if header["version"] != expected_version:
                 raise ConversationConflictError("Conversation changed; reload before retrying.")
+            if execution is not None:
+                from multi_ai_studio.services.distributed import fence
+                fence(self, connection, execution)
             current = self._snapshot(connection, header)
             if {message.message_id for message in messages} & {
                 message.message_id for message in current.messages
@@ -313,6 +365,9 @@ class PostgresConversationRepository:
                     "VALUES (%s, %s, %s, %s, %s)"
                 ).format(self._schema), (conversation_id, annal.annal_id, annal.turn_version,
                                         annal.created_at, Jsonb(data)))
+            if execution is not None:
+                connection.execute(sql.SQL("UPDATE {}.executions SET state='completed', result_version=%s, message_ids=%s WHERE request_id=%s AND owner=%s").format(self._schema),
+                    (updated["version"], Jsonb([m.message_id for m in messages if m.role == Role.ASSISTANT]), execution.request_id, execution.owner))
             saved = self._snapshot(connection, updated)
         return saved
 

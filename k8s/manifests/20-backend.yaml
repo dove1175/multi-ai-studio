@@ -1,0 +1,108 @@
+# Headless: Nginx resolves every Ready Pod and balances requests, not connections.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: multi-ai-studio
+spec:
+  clusterIP: None
+  selector: {app: backend}
+  ports: [{name: http, port: 8000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: multi-ai-studio
+spec:
+  # replicas is omitted: the HPA (or `kubectl scale`) owns it, re-apply must not reset it.
+  revisionHistoryLimit: 3
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app: backend}
+  template:
+    metadata:
+      labels: {app: backend}
+    spec:
+      automountServiceAccountToken: false
+      # Service links would inject POSTGRES_PORT=tcp://... and similar names.
+      enableServiceLinks: false
+      # Same budget as Compose: an accepted AI call may finish before shutdown.
+      terminationGracePeriodSeconds: 420
+      # The API resolves "frontend" for every proxied request (peer check, 2s limit).
+      dnsConfig:
+        options:
+          - {name: single-request-reopen}
+          - {name: timeout, value: "1"}
+          - {name: attempts, value: "2"}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app: backend}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: wait-for-db
+          image: BACKEND_IMAGE
+          imagePullPolicy: Never
+          command: [python, -I, -S, /opt/probe/probe.py, wait-db]
+          resources: &small
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: probe, mountPath: /opt/probe, readOnly: true}
+      containers:
+        - name: backend
+          image: BACKEND_IMAGE
+          imagePullPolicy: Never
+          envFrom:
+            - configMapRef: {name: backend-config}
+            - secretRef: {name: studio-db}
+          ports:
+            - {name: http, containerPort: 8000}
+            - {name: metrics, containerPort: 9100}
+          startupProbe:
+            exec: {command: [python, -I, -S, /opt/probe/probe.py, ready]}
+            periodSeconds: 2
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            exec: {command: [python, -I, -S, /opt/probe/probe.py, ready]}
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec: {command: [python, -I, -S, /opt/probe/probe.py, live]}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          lifecycle:
+            # Let Nginx (DNS valid=5s) stop routing here before the API shuts down.
+            preStop: {sleep: {seconds: 10}}
+          resources:
+            requests: {cpu: 500m, memory: 128Mi}
+            limits: {cpu: "2", memory: 512Mi} # same quota as loadtest/
+          securityContext: *locked
+          volumeMounts:
+            - {name: probe, mountPath: /opt/probe, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            # Parent directory: the app itself must own and create chatgpt-auth (0700).
+            - {name: state, mountPath: /var/lib/multi-ai-studio}
+      volumes:
+        - name: probe
+          configMap: {name: backend-probe}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+        - name: state
+          emptyDir: {sizeLimit: 1Mi}

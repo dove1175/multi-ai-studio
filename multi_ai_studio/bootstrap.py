@@ -51,11 +51,15 @@ def build_agents(settings: Settings) -> tuple[AgentConfig, ...]:
     )
 
 
-def build_repository(settings: Settings) -> ConversationRepository:
+def build_repository(settings: Settings, *, pool_size: int = 0) -> ConversationRepository:
     if settings.storage_id == "memory":
         return InMemoryConversationRepository()
-    repository = PostgresConversationRepository(PostgresSettings.from_env())
-    repository.initialize_schema()
+    repository = PostgresConversationRepository(PostgresSettings.from_env(), pool_size=pool_size)
+    try:
+        repository.initialize_schema()
+    except BaseException:
+        repository.close()
+        raise
     return repository
 
 

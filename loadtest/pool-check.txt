@@ -1,0 +1,2 @@
+PASS: transaction rollback, one-writer version conflict, bounded acquisition timeout, recovery and reuse {'connections_num': 2, 'connections_ms': 36, 'requests_num': 10, 'usage_ms': 2019, 'requests_queued': 1, 'requests_errors': 1, 'requests_wait_ms': 1000, 'pool_min': 2, 'pool_max': 2, 'pool_size': 2, 'pool_available': 2, 'requests_waiting': 0}
+PASS: pool closed

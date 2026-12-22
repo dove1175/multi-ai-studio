@@ -30,3 +30,69 @@ Docker Linux VM: 8 CPU / 약 7.53 GiB. backend·DB 각 2 CPU, backend 512 MiB / 
 
 안전·모니터링 회귀 17개 통과, 격리 backend/frontend 이미지 빌드 성공. 운영 환경·CI·실제 AI는 변경/호출하지 않음.
 원시 결과는 `loadtest/results/20261221-184752-*`, 핵심 측정값은 `measurements.json`.
+
+
+# 연결 생성 CPU 병목 최적화 (기준 Git 9f12b29)
+
+작업 시작 HEAD=9f12b29, clean worktree 확인. 운영 DB·환경 파일·AI 호출·디자인·CI·배포·Git commit/push 변경 없음. 앞의 표는 기존 측정으로 보존하며, 동일 k6 시나리오·VU·30초 측정·10초 워밍업·200ms think time·매 단계 빈 DB·서비스 CPU/메모리 제한·안전 중단 기준을 그대로 사용했다. 변경 후 실행 ID는 `20261222-191629`, 10/50/100 VU 전체 2회 완료. 비교 전 수치는 이전 실행의 값이므로 측정 날짜와 호스트의 배경 부하는 동일하다고 보장하지 않는다.
+
+## 원인 확인
+
+`profile_repository.py`를 격리 backend에서 실행했다. 200회 반복당 create/get/append/get/list, 총 1,000개 트랜잭션이다. 타이머는 `process_time`으로 CPU를 기록한다. 이는 HTTP 전체 경로가 아닌 저장소 단일 프로세스 프로파일이다.
+
+- 변경 전: wall 9.777초 / CPU 5.144초. `psycopg.connect` 1,000회, 누적 CPU 3.783초(약 73.5%). 접속 협상·호스트 해석·매번 새로운 세션 구성이 대부분이었다.
+- 변경 후: 동일한 빈 DB/200회에서 wall 1.542초 / CPU 0.985초. 풀 초기화는 반복 측정 전에 완료한다. CPU 감소를 전체 HTTP 성능 개선률로 해석하지 않는다.
+- EXPLAIN (ANALYZE, BUFFERS): 목록(200개 방, 20개 페이지) 실행 0.406ms, 메시지 조회 0.065ms. 메시지 조회/개수는 기존 `(conversation_id, ordinal)` 인덱스를 사용하고, 목록은 작은 방 테이블의 순차 스캔·top-N 정렬을 사용했다. 목록 서브쿼리는 선택된 20개 방만 수행했다. 이 표본에서 추가 인덱스나 쿼리 재작성은 우선 병목이라는 근거가 없어 하지 않았다.
+- 프로파일과 두 실행의 계획 원문은 `profile-before.txt`, `profile-after.txt`에 보존했다. 더 큰 데이터셋에서 목록 정렬·OFFSET 비용은 별도 검증이 필요하다.
+
+## 변경과 수명 관리
+
+API가 생성하는 PostgreSQL 저장소에만 최소 2 / 최대 10 연결 풀을 사용한다. 대기열 최대 40, 획득 대기는 기존 connect_timeout(기본 5초)이다. CLI와 직접 생성 저장소는 기본값 pool_size=0으로 기존 연결 방식을 유지한다. SQL/lock timeout, 부모 행 잠금, 버전 검사, 원자 저장, Mock/실제 Provider 실행 순서는 그대로다. AI 생성 중 연결을 잡아두지 않는다.
+
+풀 컨텍스트에서 성공 시 commit, 실패 시 rollback 후 반납하고, API 종료 시 자신이 생성한 저장소의 풀만 닫는다. 초기화 실패 시에도 닫는다. 외부 주입 저장소의 수명은 호출자가 관리한다. 획득·DB 오류에는 원문 자격 증명을 노출하지 않는다. [Psycopg 풀 공식 문서](https://www.psycopg.org/psycopg3/docs/advanced/pool.html)를 참고했다.
+
+수정 파일:
+
+- `multi_ai_studio/repositories/postgres.py`: 선택적 bounded pool, 트랜잭션 반납·종료·안전한 오류 처리.
+- `multi_ai_studio/bootstrap.py`: 풀 크기 전달과 스키마 초기화 실패 정리.
+- `multi_ai_studio/api/app.py`: 서버 소유 저장소 풀 활성화·종료.
+- `requirements.txt`, `pyproject.toml`: psycopg_pool 의존성 동기화.
+- `tests/test_postgres_pool.py`, `tests/test_storage_config.py`: 풀 상한·오류·수명 및 팩터리 회귀.
+- `loadtest/profile_repository.py`, `check_pool.py`: 재현 가능한 CPU/계획 수집과 실제 테스트 DB 회귀.
+- `loadtest/optimization-measurements.json`: 반복별 실제 원시 요약. 기존 measurements.json은 유지.
+
+## 변경 전후
+
+변경 후는 두 반복의 최소~최대 범위이며 분위수를 평균하지 않았다. CPU는 backend의 2 CPU quota 대비 표본 평균이다. HTTP 오류율·5xx·내용 검증 오류는 변경 후 모든 단계에서 0이었다.
+
+| VU | 평균 ms 전 → 후 | p95 ms 전 → 후 | p99 ms 전 → 후 | RPS 전 → 후 | backend CPU % 전 → 후 |
+|---|---|---|---|---|---|
+|10|27.26 → 13.82~16.00|65.56 → 38.80~47.03|96.49 → 61.45~75.37|128.12 → 150.10~155.11|66.16 → 32.88~36.69|
+|50|264.28 → 135.05~141.40|474.04 → 242.86~258.63|570.77 → 312.70~321.53|157.80 → 259.04~268.36|99.04 → 63.14~75.94|
+|100*|665.51 → 321.66~327.02|1197.61 → 546.65~554.16|1491.81 → 613.96~674.89|136.23 → 262.00~265.36|91.56 → 71.93~75.59|
+
+*100 VU 변경 전은 약 21초 중단 부분 집계, 변경 후는 두 번 모두 30초 완료이므로 동등한 완료 측정 간 개선율로 해석할 수 없다. 변경 전 오류율도 0%였으나 중단된 요청의 완료를 보장하지 않는다. 50 VU 완료 측정에서 평균 지연은 약 46.5~48.9% 감소, RPS는 약 64.2~70.1% 증가했으나 이는 이번 Mock/짧은 실행 조건에서 관찰한 범위다.
+
+변경 후 DB CPU quota 평균: 10 VU 8.52~9.23%, 50 VU 15.04~18.14%, 100 VU 15.78~16.71%. 측정된 DB 연결 최대는 각 단계 12/100(앱 최대 10 + 감시 등)이다. 낮은 부하에서도 유휴 연결이 유지되는 비용이 있지만 연결 수는 제한된다.
+
+## 검증과 남은 문제
+
+- 전체 오프라인 회귀: 392개 실행, 356개 통과 / 명시적 DB·Compose 등 선택적 통합 36개 제외. 실제 환경 파일과 실제 AI HTTP는 하네스에서 차단.
+- 별도 실제 PostgreSQL 테스트: SQL 오류 뒤 rollback, 같은 버전 동시 쓰기의 1건 성공/1건 충돌, 메시지 중복 저장 없음, 풀 고갈 획득 timeout, 반환 후 복구·재사용·종료 통과(`pool-check.txt`). 운영 DB 접근 없음.
+- 격리 backend/frontend Docker 빌드 성공. 기존 k6 안전 중단 장치와 서비스 자원 제한은 변경하지 않았다. 최종 테스트 프로젝트 컨테이너·네트워크를 모두 down --remove-orphans로 종료·제거했고 `docker ps -a`의 프로젝트 필터 결과는 빈 목록이었다.
+- 처리량은 50→100 VU에서 더 증가하지 않고 지연이 늘었다. 이후 원인 후보는 단일 API 프로세스/직렬 Python 처리, 동기 threadpool 및 풀 대기, 기록 크기 증가이다. 이들 각각의 기여도는 현재 저장소 프로파일만으로 확정할 수 없다. 워커 수·풀 크기·추가 인덱스는 이번에 임의로 늘리지 않았다.
+- 실제 AI, 긴 대화, 대규모 DB, 장시간 안정성, 다중 워커는 별도 검증 대상이다. 연결 풀은 프로세스별이므로 향후 워커 증가 시 DB 전체 연결 예산을 다시 계산해야 한다.
+
+재측정: `python loadtest/run.py --duration 30 --warmup 10 --repeats 2`
+요약: `python loadtest/summarize.py --run 20261222-191629`
+종료: `python loadtest/run.py --down`
+
+
+## Docker 수평 확장 후속 검증
+
+[1·2·3개 인스턴스의 CPU 고정/자원 추가 비교, 안전 중단, 중복 요청 및 장애 검증](SCALING.md)을 참고한다. 기존 위 측정값은 그대로 보존했다.
+
+
+## 다중 인스턴스 운영 안전성 보완
+
+[PostgreSQL 전역 실행 원장·암호화 OAuth 공유·2노드 장애/재전송 회귀와 한계](DISTRIBUTED.md)를 추가했다. 이전 성능 수치는 이 안전성 변경 후 재측정한 값이 아니다.

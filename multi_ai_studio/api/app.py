@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from multi_ai_studio.api.court_progress import MeetingGate
 from multi_ai_studio.api.errors import register_error_handlers
 from multi_ai_studio.api.middleware import LocalOnlyMiddleware
+from multi_ai_studio.api.executions import router as execution_router
 from multi_ai_studio.api.routes import router
 from multi_ai_studio.api.chatgpt import router as chatgpt_router
 from multi_ai_studio.api.court import router as court_router
@@ -30,14 +31,18 @@ def create_app(
         )
         application.state.settings = selected
         application.state.meeting_gate = MeetingGate()
-        application.state.chatgpt_sessions = chatgpt_sessions or ChatGPTSessions(
-            ChatGPTConfig.from_env(api_port=selected.api_port)
-        )
         application.state.repository = (
             repository if repository is not None
-            else await run_in_threadpool(build_repository, selected)
+            else await run_in_threadpool(build_repository, selected, pool_size=10)
         )
-        yield
+        try:
+            from multi_ai_studio.chatgpt.shared import build_sessions
+            application.state.chatgpt_sessions = chatgpt_sessions or await run_in_threadpool(
+                build_sessions, ChatGPTConfig.from_env(api_port=selected.api_port), application.state.repository)
+            yield
+        finally:
+            if repository is None and hasattr(application.state.repository, "close"):
+                await run_in_threadpool(application.state.repository.close)
 
     application = FastAPI(
         title="Multi AI Studio 로컬 API", version="0.1.0", debug=False,
@@ -47,6 +52,7 @@ def create_app(
     register_error_handlers(application)
     application.add_middleware(LocalOnlyMiddleware, trusted_proxy_host=trusted_proxy_host)
     application.include_router(router)
+    application.include_router(execution_router)
     application.include_router(chatgpt_router)
     application.include_router(court_router)
     application.state.metrics = StudioMetrics()

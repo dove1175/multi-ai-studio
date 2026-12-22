@@ -54,3 +54,12 @@ Thumbs.db
 
 # Raw load-test artifacts (can be large; measured report is kept separately)
 loadtest/results/
+
+# Shared OAuth encryption keys must stay outside source and image contexts.
+**/*.key
+**/*.pem
+**/credentials.bin
+
+# Local kind tools, kubeconfig and raw verification evidence
+k8s/.local/
+k8s/results/

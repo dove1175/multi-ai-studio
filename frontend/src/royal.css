@@ -99,6 +99,7 @@ body { overflow:hidden; }
 .command-bottom>span { white-space:nowrap; font-family:Consolas,"Malgun Gothic",sans-serif; }
 .command-bottom i { color:#605f4d; font-style:normal; margin:0 7px; }
 .command-error { color:#e2a68d; }.command-notice { color:#b8c99a; }
+.command-bottom p:has(.command-reason) { white-space:normal; }.command-reason { color:#e2c08d; font-size:12px; }
 .royal-drawer { position:absolute; top:12px; bottom:12px; width:338px; display:flex; flex-direction:column; z-index:20; min-height:0;
   border:1px solid #8b784e; background:#2c3028; box-shadow:5px 6px 0 #10181080; }
 .royal-drawer.left { left:14px; }.royal-drawer.right { right:14px; }.royal-drawer.wide { width:min(650px,calc(100% - 28px)); }

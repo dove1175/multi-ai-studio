@@ -12,3 +12,8 @@ coverage
 .vite
 *.log
 *.tsbuildinfo
+
+# Shared OAuth encryption keys must stay outside source and image contexts.
+**/*.key
+**/*.pem
+**/credentials.bin

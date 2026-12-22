@@ -1,5 +1,13 @@
 # 아키텍처
 
+> **2026-12-22 기준 변경 요약.** 아래 본문은 기능별 설계 기록이며, 이후 추가된 구조는 다음과 같습니다.
+>
+> - **DB 연결:** API의 PostgreSQL 저장소는 프로세스당 최소 2개, 최대 10개의 연결 풀을 씁니다. CLI는 작업마다 연결합니다. ([측정](../loadtest/RESULTS.md))
+> - **실행 원장(스키마 v5):** 요청 ID, 실행 상태, 실행권을 PostgreSQL에서 관리해 여러 서버의 중복 실행을 막습니다. ([설계](../loadtest/DISTRIBUTED.md))
+> - **스키마 초기화:** 이미 최신이면 변경 작업을 건너뜁니다. 새 서버가 시작할 때 진행 중인 쓰기와 교착하지 않게 하기 위해서입니다.
+> - **OAuth 공유:** PostgreSQL 암호화 저장은 선택 기능이며 기본값은 서버별 보호 파일입니다.
+> - **Kubernetes:** 로컬 kind에서 다중 인스턴스, 프로브, HPA를 검증했습니다. ([구성](../k8s/README.md)) AWS·EKS는 구현하지 않았습니다.
+
 ## 설계 목표
 
 핵심 서비스가 특정 웹 프레임워크, AI API, 데이터베이스에 의존하지 않도록 구성합니다. Mock, 직접 연결 Gemini, Groq, ChatGPT 구독, Timely 학교 GPT·Claude·Gemini·Solar Provider와 메모리·PostgreSQL 저장소를 제공하며, 이후 연결할 기술은 인터페이스를 통해 교체합니다.
@@ -171,7 +179,7 @@ API 오류는 404·409·422·429·502·503·504 등 명시한 상태와 고정 �
 
 DB 전용 `.env.db`는 Compose 변수 치환에 사용하며 Git과 Docker 빌드 문맥에서 제외됩니다. 컨테이너 환경에는 DB·사용자·비밀번호만 명시적으로 전달하고 AI API 키나 AI용 `.env`는 주입하지 않습니다. 기존 `.env`와 `.env.db`는 읽기만 하며 수정하지 않습니다. DB 접속은 운영체제 `POSTGRES_*` 값이 `.env.db`보다 우선하고, 비밀번호는 설정 객체의 repr과 오류 메시지에서 제외합니다.
 
-`STUDIO_STORAGE`에 따라 기존 메모리 또는 PostgreSQL 어댑터를 선택합니다. `psycopg[binary]`를 사용하며 연결은 작업 단위로 생성하고 닫습니다. `--conversation-id`는 저장된 대화를 복원한 뒤 기존 서비스에 전달하므로 에이전트별 Provider를 바꿔도 과거 문맥을 사용할 수 있습니다. `--show-history`와 `--init-db`는 AI Provider를 생성하지 않습니다.
+`STUDIO_STORAGE`에 따라 기존 메모리 또는 PostgreSQL 어댑터를 선택합니다. `psycopg[binary]`를 사용하며 CLI의 연결은 작업 단위로 생성하고 닫으며 API는 연결 풀을 사용합니다. `--conversation-id`는 저장된 대화를 복원한 뒤 기존 서비스에 전달하므로 에이전트별 Provider를 바꿔도 과거 문맥을 사용할 수 있습니다. `--show-history`와 `--init-db`는 AI Provider를 생성하지 않습니다.
 
 `repositories/sql/001_init.sql`은 `schema_migrations`, `conversations`, `messages`를 생성합니다. 기본 네임스페이스는 `studio`이며 순서·턴 버전·질문/답변 역할·Provider·모델·종료 사유·토큰 수·UTC 생성 시각을 저장합니다. SQL은 값 바인딩과 Identifier 인용을 사용합니다. 초기화는 짧은 advisory 트랜잭션 잠금으로 직렬화하고 후속 v2/v3의 CREATE/ADD COLUMN IF NOT EXISTS와 버전 행 삽입을 함께 수행합니다. 마이그레이션은 기존 테이블·행·볼륨을 삭제하지 않습니다.
 
@@ -200,7 +208,7 @@ Compose는 호스트의 .env와 .env.db를 변수 치환에만 사용하고 서�
 
 postgres의 healthy 조건 뒤 backend를, backend의 healthy 조건 뒤 frontend를 시작합니다. DB는 기존 multi-ai-studio_postgres_data 볼륨을 같은 경로에 연결하고 추가 방식의 스키마 초기화만 수행합니다. 시작 의존성은 실행 중의 장애 복구 정책과 별개입니다. 기본 Provider는 Compose에서도 Mock이며 실제 모델은 명시적인 사용자 요청으로 선택합니다.
 
-Kubernetes의 Secret/ConfigMap·probe·리소스 제한·다중 인스턴스 운영과 외부 배포 인증·HTTPS는 후속 단계입니다. 현재 구성은 로컬 포트만 게시하는 개발·포트폴리오 범위입니다.
+Kubernetes 구성은 [k8s/README.md](../k8s/README.md)에 있으며 외부 배포 인증·HTTPS는 후속 단계입니다. 현재 구성은 로컬 포트만 게시하는 개발·포트폴리오 범위입니다.
 
 ## ChatGPT 공식 구독 OAuth
 
