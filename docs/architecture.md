@@ -308,3 +308,19 @@ Timely GPT/Claude/Gemini/Solar 단위·API 테스트는 실제 어댑터와 HTTP
 
 
 조정의 단일 POST SSE와 실행 이벤트, 원자 저장 및 도트 애니메이션 상태 분리는 [실행 상태 문서](court-execution.md)를 참고하세요.
+
+
+## Supervisor와 명시적 HITL 단계
+
+기존 순차 `run_turn`은 기본 동작을 유지하며 새 orchestration API에서만 역할별 입력을 주입한다. 배정 1회 → 왕의 승인 → 독립 작업자 N회 → 왕의 승인 → 실제 보고를 받은 종합 1회 → 왕의 결정 저장 순서다. 작업자 호출은 직렬이지만 요청 컨텍스트는 격리한다. 새 framework나 Provider를 추가하지 않는다.
+
+`services/orchestration.py`는 배정 검증과 역할별 컨텍스트, `services/workflows.py`는 저장 스냅샷과 단계별 원자 갱신, `api/orchestration.py`는 승인/실행 경계를 담당한다. PostgreSQL v6의 workflow와 기존 executions 원장을 연결하고 완료 단계의 메시지·상태·원장을 같은 트랜잭션으로 저장한다. 메모리 모드는 같은 인터페이스의 단일 프로세스 검증용이다. 기존 SSE 이벤트를 재사용해 궁궐 애니메이션을 유지한다.
+
+API는 `GET /conversations/{id}/orchestrations`, `GET .../{workflow_id}`, `POST .../start/stream`(`request_id,prompt,config_version,mode,single_office?,chatgpt_account_id?`), `POST .../{workflow_id}/workers/stream`, `POST .../{workflow_id}/final/stream`(각 `request_id,version,approved:true,notes?`), `POST .../{workflow_id}/decision`(`version,decision`)이다. 단일/계층형은 `mode=single|supervisor`로 구분한다. 단계 버전은 대화 버전·관직 설정 버전과 다르다. OpenAPI에서도 요청 형식을 확인할 수 있다.
+
+선택된 작업자의 배정 집합과 최종 보고 출처를 검증하지만 자연어 역할 준수나 사실 정확성을 보장하지 않는다. 상세 판단 근거, Mock 검증과 실제 AI 수동 비교 계획은 [12월 24일 개발일지](devlog/2026-12-24.md)에 기록했다. 이번 작업은 운영 DB 변경이나 배포를 포함하지 않는다.
+
+
+계층형 배정은 선택한 작업자 집합 외에 미제공 선행 답변 의존성을 로컬 검사한다. 의존성 감지 시 plan_review를 유지하고 실행 전에 차단한다. 왕의 PATCH plan 수정 또는 POST reject는 생성 없이 workflow 버전을 비교 갱신하며 활성 전역 실행 claim과 경쟁하지 않는다. 원본 보고는 보존하고 수정 이력을 별도 JSON에 저장한다. 계층형의 저장 역할 프롬프트는 시스템 실행 계약과 분리된 참고 데이터이며 단일/순차형은 그대로 사용한다.
+
+작업자는 구조화된 completed/not_performed를 자기신고하고, 미구조화·잘림·상태 충돌은 needs_review로 표시한다. 최종 Supervisor는 실제 보고와 이 상태를 함께 받는다. 어떤 상태도 정답 판정이 아니다. 스키마 추가 없이 v6 workflow record를 확장한다. 목록은 created_at DESC와 고정 ID 동률 기준을 사용하며 회의 내부 ordinal ASC와 원본 메시지를 유지한다. 상세 실제 검증 피드백과 보완 과정은 [개발 일지 후속 기록](devlog/2026-12-24.md#실제-검증-후-보완--독립-실행-가능한-배정과-목록-정렬)을 참고한다.

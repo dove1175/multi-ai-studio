@@ -24,3 +24,12 @@ describe('안전한 Markdown', () => {
     expect(screen.getByRole('link')).toHaveAttribute('target', '_blank');
   });
 });
+
+
+it('실제 줄바꿈은 제목과 목록으로 표시하고 코드의 역슬래시와 내부 식별자는 보존한다', () => {
+ render(<SafeMarkdown content={'## 검토 보고\n\n- 확인된 근거\n\n```text\nagent_id=gongjo; literal=\\n\n```'} />);
+ expect(screen.getByRole('heading',{name:'검토 보고'})).toHaveProperty('tagName','H2');
+ expect(screen.getByRole('listitem')).toHaveTextContent('확인된 근거');
+ expect(screen.getByText(/agent_id=gongjo/).tagName).toBe('CODE');
+ expect(screen.getByText(/agent_id=gongjo/)).toHaveTextContent(String.raw`literal=\n`);
+});

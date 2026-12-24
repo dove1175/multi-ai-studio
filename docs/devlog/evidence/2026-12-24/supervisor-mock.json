@@ -1,0 +1,66 @@
+{
+  "baseline_commit": "b187f34",
+  "date_kst": "2026-12-24",
+  "actual_ai_calls": 0,
+  "scope": "isolated Mock / disposable PostgreSQL; not production deployment",
+  "offline": {
+    "total": 447,
+    "passed": 391,
+    "skipped": 56
+  },
+  "postgres": {
+    "passed": 55,
+    "skipped": 0
+  },
+  "frontend": {
+    "passed": 118,
+    "files": 13,
+    "build": "passed"
+  },
+  "distributed": {
+    "regression": {
+      "workflow": {
+        "nodes": 2,
+        "workers": 2,
+        "observed_calls": 4,
+        "max_supervisor_calls": 2,
+        "tokens": "not provided by mock",
+        "cross_node_replay_no_generation": true,
+        "stale_approval_blocked": true,
+        "human_decision_no_generation": true
+      },
+      "same_id_concurrency_replay": "one generation; 200/409; cached response; changed body 409",
+      "different_ids_same_room": "one generation; 200/409",
+      "provider_error": "failed ID blocked; no retry",
+      "sse_replay": "stored messages; compatible terminal event; one generation",
+      "oauth_cross_node": "start A; authorize/callback B; session A; signed fake identity; callback replay rejected; encrypted DB",
+      "oauth_refresh": "one fake refresh across concurrent nodes",
+      "ambiguous_refresh": "timeout not re-exchanged by another node; login required",
+      "oauth_disconnect": "cleared on both nodes",
+      "response_loss": "stored response replayed; one generation"
+    },
+    "crash": {
+      "inflight_http_status": 502,
+      "expiry_status": "unknown",
+      "explicit_interrupt": 200,
+      "restart_and_manual_new_id": {
+        "status": 200,
+        "version": 1,
+        "old_calls": 1,
+        "automatic_calls": 0
+      }
+    },
+    "storage": {
+      "old_owner_fenced": true,
+      "manual_new_owner_committed": true,
+      "wrong_key_failed_closed": true,
+      "schema": 6
+    }
+  },
+  "limits": [
+    "No semantic role or factual-quality guarantee",
+    "Provider generate counters are not all outbound HTTP requests",
+    "A crash before observation persistence may omit counters",
+    "No real AI performance or quality comparison has been executed"
+  ]
+}

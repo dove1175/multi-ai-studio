@@ -28,6 +28,6 @@ try:
   except ChatGPTError as e:assert e.code=='chatgpt_storage_unavailable'
   else:raise AssertionError('Wrong key accepted')
  with r._transaction() as c:
-  assert c.execute("SELECT max(version) AS v FROM loadtest.schema_migrations").fetchone()['v']==5
- print(json.dumps({'old_owner_fenced':True,'manual_new_owner_committed':True,'wrong_key_failed_closed':True,'schema':5}))
+  assert c.execute("SELECT max(version) AS v FROM loadtest.schema_migrations").fetchone()['v']==6
+ print(json.dumps({'old_owner_fenced':True,'manual_new_owner_committed':True,'wrong_key_failed_closed':True,'schema':6}))
 finally:r.close()

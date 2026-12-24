@@ -52,6 +52,9 @@ class ConversationService:
         *,
         on_event: Callable[[ExecutionEvent], None] | None = None,
         cancelled: Callable[[], bool] | None = None,
+        contexts: dict[str, tuple[Message, ...]] | None = None,
+        transform: Callable[[Message], Message] | None = None,
+        on_generation: Callable[[dict], None] | None = None,
     ) -> TurnResult:
         user_message = Message(role=Role.USER, content=user_input)
         agents = tuple(agents)
@@ -59,6 +62,8 @@ class ConversationService:
             raise ValueError("At least one agent is required.")
         if len({agent.agent_id for agent in agents}) != len(agents):
             raise ValueError("Agent IDs must be unique within a turn.")
+        if contexts is not None and set(contexts) != {agent.agent_id for agent in agents}:
+            raise ValueError("Independent contexts must match the selected agents.")
         # Resolve all providers before invoking any adapter.
         providers = tuple(self._registry.get(agent.provider_id) for agent in agents)
         conversation = self._repository.get(conversation_id)
@@ -84,8 +89,7 @@ class ConversationService:
             request = GenerationRequest(
                 agent=agent,
                 messages=(Message(role=Role.SYSTEM, content=agent.system_prompt),)
-                + history
-                + tuple(pending),
+                + (history + tuple(pending) if contexts is None else contexts[agent.agent_id]),
             )
             notify("agent_generating", agent)
             call = UsageCall(conversation_id, agent.agent_id, agent.provider_id,
@@ -93,6 +97,7 @@ class ConversationService:
             self._repository.record_usage(call)
             try:
                 generation_started, generation_success = perf_counter(), False
+                response = None
                 try:
                     response = provider.generate(request)
                     if not isinstance(response, GenerationResult):
@@ -101,9 +106,16 @@ class ConversationService:
                         raise ValueError("Response provider ID does not match the request.")
                     generation_success = True
                 finally:
+                    elapsed = perf_counter() - generation_started
                     if self._metrics is not None:
-                        self._metrics.provider_finished(agent.provider_id, generation_success,
-                                                        perf_counter() - generation_started)
+                        self._metrics.provider_finished(agent.provider_id, generation_success, elapsed)
+                    if on_generation is not None:
+                        on_generation({"call_id":call.call_id,"agent_id":agent.agent_id,
+                            "provider_id":agent.provider_id,"model_name":getattr(response,"model_name",None) or call.model_name,
+                            "elapsed_ms":elapsed*1000,"outcome":"provider_completed" if generation_success else "provider_failed",
+                            "prompt_tokens":getattr(response,"prompt_tokens",None),
+                            "completion_tokens":getattr(response,"completion_tokens",None),
+                            "reasoning_tokens":getattr(response,"reasoning_tokens",None)})
                 self._repository.record_usage(replace(call, outcome="completed",
                     model_name=response.model_name or call.model_name,
                     prompt_tokens=response.prompt_tokens, completion_tokens=response.completion_tokens,
@@ -123,6 +135,8 @@ class ConversationService:
                         prompt_tokens=response.prompt_tokens,
                     )
                 )
+                if transform is not None:
+                    pending[-1] = transform(pending[-1])
             except ProviderResponseError as error:
                 kind = error_kind(error)
                 limited = kind == "quota_exhausted"

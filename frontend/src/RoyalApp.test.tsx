@@ -23,6 +23,7 @@ beforeEach(()=>{
     calls.push({url,method,body});
     let data:unknown;
     if(url.endsWith('/health')) data={status:'ok',storage:'postgres'};
+    else if(url.endsWith('/orchestrations')) data={items:[]};
     else if(url.endsWith('/court/usage')) data={offices:stored.appointments.map((item)=>({office_id:item.office_id,account_scope:'personal:mock:configured',block:null,recovery_check_supported:false})),groups:[],timezone:'UTC'};
     else if(url.endsWith('/usage')) data={groups:[],timezone:'UTC'};
     else if(url.includes('/providers/')) data={models:[{id:'test-school-claude'}]};

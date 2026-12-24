@@ -97,3 +97,10 @@ export const PROVIDERS: ReadonlyArray<{ value: Provider; label: string }> = [
   { value: 'timely_gemini', label: 'Timely · 가천대 학교 Gemini' },
   { value: 'timely_solar', label: 'Timely · 가천대 학교 Solar' },
 ];
+
+
+export interface ExecutionOutcome {
+ status:'completed'|'not_performed'|'needs_review';
+ basis:'self_report'|'text_signal'|'unstructured'|'truncated'|'legacy';
+ reason:string;
+}

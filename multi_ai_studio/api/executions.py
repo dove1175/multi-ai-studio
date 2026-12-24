@@ -17,10 +17,10 @@ def begin(request,room,payload,path,response=None):
         raise
     return claim,old,request_id
 
-def replay_stream(repo,room,row,request_id):
+def replay_stream(repo,room,row,request_id,extra=None):
     result=replay(repo,room,row)
     events=[{'type':'meeting_started','execution_order':[m.agent_id for m in result.messages]},
-            {'type':'meeting_completed',**result.model_dump(mode='json')}]
+            {'type':'meeting_completed',**result.model_dump(mode='json'),**(extra or {})}]
     content=''.join('data: '+json.dumps({'request_id':str(request_id),'sequence':i+1,**event})+'\n\n' for i,event in enumerate(events))
     return StreamingResponse(iter([content]),media_type='text/event-stream',headers={'Cache-Control':'no-store','X-Studio-Replayed':'true','X-Studio-Request-ID':str(request_id)})
 

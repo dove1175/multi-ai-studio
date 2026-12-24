@@ -1,6 +1,7 @@
 """Deterministic provider that performs no network or filesystem I/O."""
 
 import json
+from multi_ai_studio.domain.court import OFFICES
 
 from multi_ai_studio.domain.models import (
     GenerationRequest,
@@ -23,6 +24,17 @@ class MockProvider:
         )
         if latest_user is None:
             raise ValueError("MockProvider requires a user message.")
+        if 'STUDIO_SUPERVISOR_PLAN_V1' in request.agent.system_prompt:
+            data=json.loads(latest_user.content)
+            return GenerationResult(content=json.dumps({'tasks':[{'office_id':a['office_id'],'task':'원래 질문만으로 '+OFFICES[a['office_id']][1]+' 관점의 독립 분석을 작성하세요.','depends_on':[]} for a in data['assignable_offices']]},ensure_ascii=False),provider_id='mock',model_name='mock-v1',finish_reason='stop')
+        if 'STUDIO_ROLE_CONTEXT_V1' in request.agent.system_prompt:
+            data=json.loads(latest_user.content);name=request.agent.office_name or '담당자'
+            text='## '+name+' 검토\n\n배정된 범위에서 질문을 검토했습니다.\n\n- 확인 대상: '+data.get('assigned_task',data['question'])
+            if 'STUDIO_INDEPENDENT_WORKER_V2' in request.agent.system_prompt:
+                text=json.dumps({'status':'completed','content':text,'reason':''},ensure_ascii=False)
+            if 'actual_reports' in data:
+                text='## 영의정 최종 검토 보고\n\n'+'\n'.join('- '+r['office_name']+': '+('업무 미수행 또는 확인 필요로 분류합니다.' if r.get('execution_status',{}).get('status')!='completed' else '실제 저장 보고를 비교했습니다.') for r in data['actual_reports'])+'\n\n모순·누락은 왕의 추가 검토가 필요합니다. 최종 결정은 왕에게 맡깁니다.'
+            return GenerationResult(content=text,provider_id='mock',model_name='mock-v1',finish_reason='stop')
         previous_agents = [
             message.agent_id or "assistant"
             for message in request.messages

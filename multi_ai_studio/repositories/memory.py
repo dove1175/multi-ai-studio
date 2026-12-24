@@ -52,6 +52,9 @@ class InMemoryConversationRepository:
     def delete(self, conversation_id: str) -> None:
         with self._lock:
             self.get(conversation_id)
+            for key,row in list(getattr(self,'_workflows',{}).items()):
+                if row['conversation_id']==conversation_id:
+                    self._workflows.pop(key,None);self._workflow_calls.pop(key,None)
             self._annals.pop(conversation_id, None)
             self._courts.pop(conversation_id, None)
             del self._conversations[conversation_id]
@@ -59,7 +62,7 @@ class InMemoryConversationRepository:
     def list_annals(self, conversation_id: str) -> tuple[Annal, ...]:
         with self._lock:
             self.get(conversation_id)
-            return self._annals.get(conversation_id, ())
+            return tuple(sorted(self._annals.get(conversation_id, ()), key=lambda item:(-item.created_at.timestamp(),item.annal_id)))
 
     def decide_annal(self, conversation_id: str, annal_id: str, decision: str) -> Annal:
         with self._lock:

@@ -93,7 +93,7 @@ class PostgresConversationRepository:
             connection.execute("SELECT pg_advisory_xact_lock(732482001)")
             # Already current: skip DDL. Its table locks can deadlock with live
             # writes whenever another instance starts (rolling update, scale-out).
-            if self._schema_version(connection) == 5:
+            if self._schema_version(connection) == 6:
                 return
             connection.execute(sql.SQL(script).format(schema=self._schema), prepare=False)
             migration = files("multi_ai_studio.repositories").joinpath("sql/002_court.sql").read_text(encoding="utf-8")
@@ -104,12 +104,14 @@ class PostgresConversationRepository:
             connection.execute(sql.SQL(migration).format(schema=self._schema), prepare=False)
             migration = files("multi_ai_studio.repositories").joinpath("sql/005_distributed.sql").read_text(encoding="utf-8")
             connection.execute(sql.SQL(migration).format(schema=self._schema), prepare=False)
+            migration = files("multi_ai_studio.repositories").joinpath("sql/006_orchestration.sql").read_text(encoding="utf-8")
+            connection.execute(sql.SQL(migration).format(schema=self._schema), prepare=False)
             version = connection.execute(
                 sql.SQL("SELECT max(version) AS version FROM {}.schema_migrations").format(
                     self._schema
                 )
             ).fetchone()["version"]
-            if version != 5:
+            if version != 6:
                 raise StorageTransactionError("지원하지 않는 DB 스키마 버전입니다.")
 
     def _schema_version(self, connection):
@@ -239,7 +241,7 @@ class PostgresConversationRepository:
             if header is None:
                 raise ConversationNotFoundError("Conversation does not exist.")
             rows = connection.execute(sql.SQL(
-                "SELECT record, created_at FROM {}.annals WHERE conversation_id = %s ORDER BY turn_version DESC"
+                "SELECT record, created_at FROM {}.annals WHERE conversation_id = %s ORDER BY created_at DESC, annal_id ASC"
             ).format(self._schema), (conversation_id,)).fetchall()
             return tuple(self._annal(row) for row in rows)
 
@@ -296,7 +298,7 @@ class PostgresConversationRepository:
             return self._snapshot(connection, header)
 
     def append_messages(
-        self, conversation_id: str, messages: tuple[Message, ...], *, expected_version: int, execution=None,
+        self, conversation_id: str, messages: tuple[Message, ...], *, expected_version: int, execution=None, workflow=None,
     ) -> Conversation:
         messages = tuple(messages)
         if not messages:
@@ -319,6 +321,8 @@ class PostgresConversationRepository:
             if execution is not None:
                 from multi_ai_studio.services.distributed import fence
                 fence(self, connection, execution)
+            if workflow is not None:
+                workflow.check(connection)
             current = self._snapshot(connection, header)
             if {message.message_id for message in messages} & {
                 message.message_id for message in current.messages
@@ -368,6 +372,8 @@ class PostgresConversationRepository:
             if execution is not None:
                 connection.execute(sql.SQL("UPDATE {}.executions SET state='completed', result_version=%s, message_ids=%s WHERE request_id=%s AND owner=%s").format(self._schema),
                     (updated["version"], Jsonb([m.message_id for m in messages if m.role == Role.ASSISTANT]), execution.request_id, execution.owner))
+            if workflow is not None:
+                workflow.commit(connection, messages, updated["version"])
             saved = self._snapshot(connection, updated)
         return saved
 

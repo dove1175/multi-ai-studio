@@ -36,12 +36,13 @@ export const EXECUTION_LABELS: Record<AgentExecution, string> = {
 };
 
 export async function runCourtStream(path: string, payload: Record<string, unknown> & { request_id: string },
-  onEvent: (event: MeetingEvent) => void, options: { credentials: RequestCredentials; signal: AbortSignal }): Promise<TurnResponse> {
+  onEvent: (event: MeetingEvent) => void, options: { credentials: RequestCredentials; signal: AbortSignal; endpoint?: string }): Promise<TurnResponse> {
   let terminal = false;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
-    const response = await fetch('/api' + path + '/meetings/stream', {
-      method: 'POST', body: JSON.stringify(payload), ...options, redirect: 'error',
+    const { endpoint, ...fetchOptions } = options;
+    const response = await fetch('/api' + (endpoint || path + '/meetings/stream'), {
+      method: 'POST', body: JSON.stringify(payload), ...fetchOptions, redirect: 'error',
       headers: { 'Content-Type':'application/json', Accept:'text/event-stream' },
     });
     if (!response.ok) {

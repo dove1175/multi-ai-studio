@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from multi_ai_studio.api.court_progress import MeetingGate
 from multi_ai_studio.api.errors import register_error_handlers
 from multi_ai_studio.api.middleware import LocalOnlyMiddleware
+from multi_ai_studio.api.orchestration import router as orchestration_router
 from multi_ai_studio.api.executions import router as execution_router
 from multi_ai_studio.api.routes import router
 from multi_ai_studio.api.chatgpt import router as chatgpt_router
@@ -53,13 +54,15 @@ def create_app(
     application.add_middleware(LocalOnlyMiddleware, trusted_proxy_host=trusted_proxy_host)
     application.include_router(router)
     application.include_router(execution_router)
+    application.include_router(orchestration_router)
     application.include_router(chatgpt_router)
     application.include_router(court_router)
     application.state.metrics = StudioMetrics()
     # Include source route tables too: newer FastAPI versions include routers lazily.
     application.add_middleware(RequestMetricsMiddleware, metrics=application.state.metrics,
                                routes=[*application.routes, *router.routes,
-                                       *chatgpt_router.routes, *court_router.routes])
+                                       *chatgpt_router.routes, *court_router.routes,
+                                       *orchestration_router.routes, *execution_router.routes])
     return application
 
 

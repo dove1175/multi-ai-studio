@@ -7,10 +7,10 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from multi_ai_studio.domain.exceptions import (
-    ConversationConflictError, ConversationNotFoundError, ExecutionConflictError,
+    ConversationConflictError, AssignmentReviewRequiredError, ConversationNotFoundError, ExecutionConflictError,
     ProviderAuthenticationError, ProviderConnectionError, ProviderNotAllowedError,
     ProviderNotFoundError, ProviderOutputLimitError, ProviderRateLimitError,
-    ProviderResponseError, ProviderTimeoutError, StorageConnectionError,
+    ProviderResponseError, InvalidAssignmentError, ProviderTimeoutError, StorageConnectionError,
     StorageTransactionError, StudioError, ProviderQuotaExhaustedError,
 )
 
@@ -41,6 +41,7 @@ def register_error_handlers(app: FastAPI) -> None:
             "planner_model", "reviewer_model", "chatgpt_account_id", "account_id", "confirmed", "consent",
             "appointments", "office_id", "provider_id", "model_name", "system_prompt",
             "execution_order", "version", "config_version", "request_id",
+            "approved", "notes", "decision", "single_office", "workflow_id", "phase",
         }
         details = [{
             "location": [part if isinstance(part, int) or part in allowed else "unknown"
@@ -69,6 +70,8 @@ def register_error_handlers(app: FastAPI) -> None:
     async def application_error(request: Request, exc: StudioError):
         cases = (
             (ConversationNotFoundError, 404, "conversation_not_found", "대화를 찾을 수 없습니다."),
+            (AssignmentReviewRequiredError, 409, "assignment_review_required",
+             "선행 답변에 의존하는 배정이 감지되었습니다. 독립 업무로 수정하거나 반려하세요. AI를 호출하지 않았습니다."),
             (ConversationConflictError, 409, "conversation_conflict",
              "대화가 변경되었습니다. 기록을 확인한 뒤 직접 다시 요청하세요."),
             (ProviderQuotaExhaustedError, 429, "provider_quota_exhausted",
@@ -83,6 +86,8 @@ def register_error_handlers(app: FastAPI) -> None:
              "토큰 한도로 응답 본문이 생성되지 않았습니다. 서버 출력 한도를 확인하세요."),
             (ProviderNotAllowedError, 503, "provider_not_allowed", "허용된 AI 모델 설정을 확인하세요."),
             (ProviderNotFoundError, 503, "provider_not_found", "AI Provider 설정을 확인하세요."),
+            (InvalidAssignmentError, 502, "invalid_supervisor_assignment",
+             "배정안 형식·참여 대상 또는 응답 잘림을 확인하세요. 자동 복구 호출하지 않습니다."),
             (ProviderResponseError, 502, "provider_response_error", "사용 가능한 AI 응답을 받지 못했습니다."),
             (StorageConnectionError, 503, "storage_unavailable", "저장소 연결 상태를 확인하세요."),
             (StorageTransactionError, 503, "storage_transaction_error",

@@ -15,7 +15,7 @@ function Decision({record,disabled,onSave}:{record:Annal;disabled:boolean;onSave
     <button type="submit" className="quiet-button" disabled={disabled||value===record.king_decision}>결정 저장</button>
   </form>;
 }
-export function AnnalsPanel({roomId,disabled}:{roomId?:string;disabled:boolean}) {
+export function AnnalsPanel({roomId,disabled,conversationVersion}:{roomId?:string;disabled:boolean;conversationVersion?:number}) {
   const [records,setRecords]=useState<Annal[]>([]),[error,setError]=useState<string|null>(null);
   const [loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[revision,setRevision]=useState(0);
   const path='/conversations/'+encodeURIComponent(roomId||'')+'/annals';
@@ -25,7 +25,7 @@ export function AnnalsPanel({roomId,disabled}:{roomId?:string;disabled:boolean})
       .catch((failure)=>{if(!isAborted(failure))setError(describeError(failure));})
       .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return ()=>controller.abort();
-  },[path,roomId,revision]);
+  },[path,roomId,revision,conversationVersion]);
   async function save(record:Annal,value:string) {
     if(saving||disabled) return;
     setSaving(true);setError(null);

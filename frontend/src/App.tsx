@@ -3,6 +3,7 @@ import { api, request, describeError, isAborted } from './api';
 import { courtProgressReducer, EMPTY_PROGRESS } from './courtProgress';
 import { loadChatGPT } from './chatgptCapabilities';
 import { useCourtRoom, PREVIEW_COURT, effectiveOrder } from './hooks/useCourtRoom';
+import { MeetingHistory } from './components/MeetingHistory';
 import { AnnalsPanel } from './components/AnnalsPanel';
 import { RoomActions } from './components/RoomActions';
 import { COURT_CHARACTERS } from './art/courtSprites';
@@ -10,13 +11,15 @@ import { PalaceScene } from './components/PalaceScene';
 import { CourtDrawer } from './components/CourtDrawer';
 import { UsagePanel } from './components/UsagePanel';
 import { ChatGPTConnectionPanel } from './components/ChatGPTConnectionPanel';
-import { MessageCard, formatTime } from './components/MessageCard';
+import { formatTime } from './components/MessageCard';
 import type { ChatGPTCapabilities, Conversation, ConversationSummary, Health } from './types';
 import './royal.css';
+import { useOrchestration } from './hooks/useOrchestration';
+import { OrchestrationPanel } from './components/OrchestrationPanel';
 import { useReducedMotion } from './courtAnimation';
 
 const ClassicStudio=lazy(()=>import('./ClassicStudio'));
-type Panel='rooms'|'history'|'annals'|'usage'|'settings'|null;
+type Panel='rooms'|'history'|'annals'|'usage'|'settings'|'orchestration'|null;
 function Icon({kind}:{kind:'rooms'|'history'|'settings'|'plus'|'close'|'arrow'}) {
   const paths={rooms:'M3 3h6v6H3zM13 3h6v6h-6zM3 13h6v6H3zM13 13h6v6h-6z',
     history:'M5 3h12v16H5zM8 7h6M8 11h6M8 15h4',settings:'M8 3h6v3l3 2 3 1v6l-3 1-3 2v3H8v-3l-3-2-3-1V9l3-1 3-2zM8 12h6',
@@ -66,8 +69,11 @@ export default function App() {
         setChatgpt({accountId:null,models:[],ready:false,reason:describeError(failure)});});
     return ()=>controller.abort();
   },[needsChatGPT,settingsOpen]);
+  const flow=useOrchestration(conversation?.conversation_id,chatgpt,dispatch,async()=>{
+    if(conversation){setConversation(await api.get(conversation.conversation_id));await refreshList();}
+  });
   const lock=useRef(false),listSequence=useRef(0);
-  const busy=pending||room.working||room.loading;
+  const busy=pending||room.working||room.loading||flow.working;
   const court=room.court||PREVIEW_COURT;
   const order=effectiveOrder(court);
   const selected=COURT_CHARACTERS.find((actor)=>actor.id===office);
@@ -162,7 +168,7 @@ export default function App() {
   }
   const active=Object.entries(progress.agents).find(([,status])=>status==='generating');
   const activeName=COURT_CHARACTERS.find((actor)=>actor.id===active?.[0])?.name;
-  const workLabel=room.working?(activeName?activeName+' · AI 실행 중':'회의 처리 중')
+  const workLabel=(room.working||flow.generating)?(activeName?activeName+' · AI 실행 중':'회의 처리 중')
     :progress.phase==='completed'?'보고 저장 완료':progress.phase==='failed'?'회의 중단':progress.phase==='disconnected'?'연결 확인 필요':'왕의 명령 대기';
   const allMock=court.appointments.filter((item)=>order.includes(item.office_id)).every((item)=>item.provider_id==='mock');
   const blockReason=conversation&&!busy?room.blockReason:null;
@@ -181,14 +187,14 @@ export default function App() {
     <div className="royal-body">
       <nav className="royal-rail" aria-label="조정 메뉴">
         <button type="button" className="new-room" aria-label="새 대화방 만들기" disabled={busy} onClick={()=>void createRoom()}><Icon kind="plus"/><span>새 대화</span></button>
-        {([['rooms','대화방'],['history','회의록'],['annals','실록'],['usage','사용량 관리'],['settings','설정']] as const).map(([id,name])=><button type="button" key={id}
-          aria-label={name} aria-pressed={panel===id} onClick={()=>openPanel(id)}><Icon kind={id==='annals'||id==='usage'?'history':id}/><span>{name}</span></button>)}
+        {([['rooms','대화방'],['history','회의록'],['annals','실록'],['usage','사용량 관리'],['orchestration','협업 검증'],['settings','설정']] as const).map(([id,name])=><button type="button" key={id}
+          aria-label={name} aria-pressed={panel===id} onClick={()=>openPanel(id)}><Icon kind={id==='annals'||id==='usage'||id==='orchestration'?'history':id}/><span>{name}</span></button>)}
         <span className="rail-bottom">LOCAL<br/>COURT</span>
       </nav>
       <main className="royal-stage" aria-label="궁궐 작업 공간">
-        <PalaceScene manualReduced={manualReduced} progress={progress} appointments={room.runningAppointments||court.appointments} order={room.runningOrder||order} blocked={room.blocked}
+        <PalaceScene manualReduced={manualReduced} progress={progress} appointments={flow.generating&&flow.active?Object.values(flow.active.appointments):room.runningAppointments||court.appointments} order={flow.order||room.runningOrder||order} blocked={room.blocked}
           selectedOffice={office} onSelectOffice={(id)=>{setOffice(id);setPanel(null);}}/>
-        <div className={'court-work-status '+progress.phase} role="status"><span className={room.working?'work-indicator running':'work-indicator'}/>{workLabel}</div>
+        <div className={'court-work-status '+progress.phase} role="status"><span className={room.working||flow.generating?'work-indicator running':'work-indicator'}/>{workLabel}</div>
         {panel==='rooms'&&<Drawer title="대화방" onClose={()=>setPanel(null)}>
           <p className="drawer-intro">이전의 논의를 다시 이어갑니다.</p>
           <button type="button" className="gold-button full-width" disabled={busy} onClick={()=>void createRoom()}>새 대화방 만들기</button>
@@ -207,14 +213,15 @@ export default function App() {
           {hasMore&&<button className="quiet-button" type="button" disabled={busy||listLoading} onClick={()=>void refreshList(nextOffset)}>이전 대화 더 불러오기</button>}
         </Drawer>}
         {panel==='annals'&&<Drawer title="실록" wide onClose={()=>setPanel(null)}>
-          <AnnalsPanel key={conversation?.conversation_id||'none'} roomId={conversation?.conversation_id} disabled={busy}/>
+          <AnnalsPanel key={conversation?.conversation_id||'none'} roomId={conversation?.conversation_id} conversationVersion={conversation?.version} disabled={busy}/>
         </Drawer>}
+        {panel==='orchestration'&&<Drawer title="협업 검증" wide onClose={()=>setPanel(null)}><OrchestrationPanel flow={flow} court={court} dirty={room.dirty} disabled={!conversation||pending||room.working||room.loading}/></Drawer>}
         {panel==='usage'&&<Drawer title="사용량 관리" wide onClose={()=>setPanel(null)}><UsagePanel/></Drawer>}
         {panel==='history'&&<Drawer title="회의록" wide onClose={()=>setPanel(null)}>
           <div className="history-toolbar"><p>{conversation?'대화 '+conversation.conversation_id.slice(0,8)+' · 버전 '+conversation.version:'대화방을 선택해 주세요.'}</p>
             <button type="button" className="quiet-button" disabled={!conversation||busy} onClick={()=>conversation&&void openRoom(conversation.conversation_id)}>기록 새로고침</button></div>
           {!conversation?.messages.length&&<p className="panel-empty">왕의 명령과 신하의 보고는 회의가 완료된 뒤 이곳에 기록됩니다.</p>}
-          <div className="royal-history" aria-label="질문과 AI 답변">{conversation?.messages.map((message)=><MessageCard key={message.message_id} message={message}/>)}</div>
+          <div className="royal-history" aria-label="질문과 AI 답변">{conversation&&<MeetingHistory messages={conversation.messages} outcomes={Object.assign({},...flow.items.map(w=>w.report_outcomes||{}))}/>}</div>
         </Drawer>}
         {panel==='settings'&&<Drawer title="설정" wide onClose={closeSettings}>
           <div className="settings-note motion-preference"><h3>화면과 동작</h3><label><input type="checkbox" checked={systemReduced||manualReduced} disabled={systemReduced} onChange={(event)=>setManualReduced(event.target.checked)}/> 모션 줄이기{systemReduced&&" · 시스템 설정"}</label><p>이동과 도트 동작을 줄여도 실제 AI 진행 상태는 계속 표시합니다.</p></div>

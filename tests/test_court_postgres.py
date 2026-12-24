@@ -60,7 +60,7 @@ class CourtPostgresTests(unittest.TestCase):
         self.assertEqual(self.repo.get("legacy"), restored)
         with self.repo._transaction() as connection:
             versions = connection.execute(sql.SQL("SELECT version FROM {}.schema_migrations ORDER BY version").format(schema)).fetchall()
-        self.assertEqual([row["version"] for row in versions], [1, 2, 3, 4, 5])
+        self.assertEqual([row["version"] for row in versions], [1, 2, 3, 4, 5, 6])
 
     def test_v3_usage_upgrade_preserves_settings_and_backfills_only_real_usage(self):
         from psycopg.types.json import Jsonb
@@ -110,7 +110,7 @@ class CourtPostgresTests(unittest.TestCase):
         self.assertEqual(len(first["usage_calls"]), 1)
         self.assertEqual(first["usage_calls"][0]["record"]["prompt_tokens"], 12)
         self.assertIsNone(first["usage_calls"][0]["record"]["reasoning_tokens"])
-        self.assertEqual([row["version"] for row in first["schema_migrations"]], [1, 2, 3, 4, 5])
+        self.assertEqual([row["version"] for row in first["schema_migrations"]], [1, 2, 3, 4, 5, 6])
         self.repo.initialize_schema()
         self.assertEqual(snapshot(), first)
         new_room = self.repo.create().conversation_id

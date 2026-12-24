@@ -25,6 +25,10 @@ class ConversationConflictError(StudioError):
     """Another turn changed a conversation before this turn could be saved."""
 
 
+class AssignmentReviewRequiredError(ConversationConflictError):
+    """The independent worker plan needs human editing or rejection."""
+
+
 class StorageConnectionError(StudioError):
     """The selected database could not be reached or authenticated."""
 
@@ -35,6 +39,10 @@ class StorageTransactionError(StudioError):
 
 class ProviderResponseError(StudioError):
     """A provider failed or returned an invalid response."""
+
+
+class InvalidAssignmentError(ProviderResponseError):
+    """The single supervisor plan cannot be used; never invoke a repair call."""
 
 
 class ProviderOutputLimitError(ProviderResponseError):

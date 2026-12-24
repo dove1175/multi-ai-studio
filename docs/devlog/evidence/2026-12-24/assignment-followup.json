@@ -1,0 +1,70 @@
+{
+  "date_kst": "2026-12-24",
+  "source": "isolated Mock regression; user actual AI observations documented separately",
+  "real_ai_calls_by_automation": 0,
+  "existing_uncommitted_changes": "preserved",
+  "offline": {
+    "total": 463,
+    "passed": 398,
+    "skipped": 65
+  },
+  "disposable_postgres": {
+    "passed": 64,
+    "skipped": 0
+  },
+  "frontend": {
+    "files": 15,
+    "passed": 125,
+    "build": "passed"
+  },
+  "docker_images": "isolated backend/frontend build passed; no deployment",
+  "distributed": {
+    "regression": {
+      "workflow": {
+        "nodes": 2,
+        "workers": 2,
+        "observed_calls": 4,
+        "max_supervisor_calls": 2,
+        "tokens": "not provided by mock",
+        "cross_node_replay_no_generation": true,
+        "stale_approval_blocked": true,
+        "human_decision_no_generation": true,
+        "human_edit_cross_node_no_generation": true,
+        "dependent_assignment_blocked_before_generation": true
+      },
+      "same_id_concurrency_replay": "one generation; 200/409; cached response; changed body 409",
+      "different_ids_same_room": "one generation; 200/409",
+      "provider_error": "failed ID blocked; no retry",
+      "sse_replay": "stored messages; compatible terminal event; one generation",
+      "oauth_cross_node": "start A; authorize/callback B; session A; signed fake identity; callback replay rejected; encrypted DB",
+      "oauth_refresh": "one fake refresh across concurrent nodes",
+      "ambiguous_refresh": "timeout not re-exchanged by another node; login required",
+      "oauth_disconnect": "cleared on both nodes",
+      "response_loss": "stored response replayed; one generation"
+    },
+    "crash": {
+      "inflight_http_status": 502,
+      "expiry_status": "unknown",
+      "explicit_interrupt": 200,
+      "restart_and_manual_new_id": {
+        "status": 200,
+        "version": 1,
+        "old_calls": 1,
+        "automatic_calls": 0
+      }
+    },
+    "storage": {
+      "old_owner_fenced": true,
+      "manual_new_owner_committed": true,
+      "wrong_key_failed_closed": true,
+      "schema": 6
+    }
+  },
+  "ordering": "list creation DESC; per-turn stored ordinal ASC; no source conversation rewrite",
+  "limitations": [
+    "Local dependency patterns can miss paraphrases or flag valid tasks",
+    "Completed is a model self-report, not semantic or factual verification",
+    "No automatic retry or additional model-based validation",
+    "Real AI improvements have not been measured by automation"
+  ]
+}

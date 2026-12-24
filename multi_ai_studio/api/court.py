@@ -138,7 +138,8 @@ def plan(conversation_id: UUID, request: Request):
 
 
 def prepare_meeting(conversation_id: UUID, payload: MeetingRequest, request: Request, repository=None):
-    config = request.app.state.repository.get_court(str(conversation_id))
+    source = repository if repository is not None else request.app.state.repository
+    config = source.get_court(str(conversation_id))
     if config.version != payload.config_version:
         raise ConversationConflictError("Court configuration changed; reload before running.")
     selected = config.selected()

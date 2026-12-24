@@ -50,7 +50,7 @@ async def public_failure(request, error):
     return {"status": 500, "error": {"code": "internal_error", "message": "서버 요청 처리에 실패했습니다."}}
 
 
-def stream_execution(request: Request, room: str, request_id: UUID, service, agents, prompt, gate, serialize):
+def stream_execution(request: Request, room: str, request_id: UUID, service, agents, prompt, gate, serialize, *, run_options=None):
     events = Queue(maxsize=64)  # At most 10*3+2 metadata events and one terminal event.
     stopped = Event()
 
@@ -65,7 +65,7 @@ def stream_execution(request: Request, room: str, request_id: UUID, service, age
     def execute():
         try:
             emit(("progress", {"type": "meeting_started", "execution_order": [a.agent_id for a in agents]}))
-            result = service.run_turn(room, prompt, agents, on_event=observe, cancelled=lambda:stopped.is_set() or (hasattr(gate,"lost") and gate.lost.is_set()))
+            result = service.run_turn(room, prompt, agents, on_event=observe, cancelled=lambda:stopped.is_set() or (hasattr(gate,"lost") and gate.lost.is_set()), **(run_options or {}))
             emit(("result", serialize(result).model_dump(mode="json")))
         except Exception as error:
             # The async consumer translates using existing safe API handlers.
